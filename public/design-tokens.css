@@ -23,6 +23,17 @@
   --accent-hover: #D8E660;
   --accent-soft: rgba(230, 242, 122, 0.35);
   --accent-ink: #111111;     /* ALWAYS black text/icons on lime */
+  --hover-bg: #111111;
+  --hover-text: #FFFFFF;
+  --hover-muted: #D4D4CE;
+  --hover-accent: var(--accent);
+  --hover-transition: 150ms ease;
+  --sidebar-item-size: 44px;
+  --sidebar-icon-size: 20px;
+  --sidebar-label-size: 14px;
+  --sidebar-item-radius: 14px;
+  --sidebar-inset: 16px;
+  --sidebar-item-gap: 12px;
 
   /* Status Only */
   --success: #2E9E5B;

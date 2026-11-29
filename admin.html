@@ -173,7 +173,7 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      transition: all 0.3s ease;
+      transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease;
       backdrop-filter: blur(10px);
       text-decoration: none;
       flex-shrink: 0;
@@ -253,7 +253,7 @@
       font-weight: 600;
       cursor: pointer;
       outline: none;
-      transition: all 0.2s ease;
+      transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
       backdrop-filter: blur(8px);
       min-width: 140px;
       appearance: none;
@@ -328,7 +328,7 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      transition: all 0.3s ease;
+      transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease;
       backdrop-filter: blur(10px);
     }
 
@@ -411,7 +411,7 @@
       border-radius: 12px;
       border: 2px solid transparent;
       background: var(--bg-card);
-      transition: all 0.25s ease;
+      transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease;
       cursor: pointer;
       display: flex;
       align-items: center;
@@ -546,7 +546,7 @@
       border: 1px solid var(--border);
       background: var(--bg);
       color: var(--text-secondary);
-      transition: all 0.2s ease;
+      transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
     }
 
     .btn-discard:hover {
@@ -563,7 +563,7 @@
       border: none;
       background: var(--warning);
       color: #fff;
-      transition: all 0.2s ease;
+      transition: background-color 150ms ease, color 150ms ease, transform 150ms ease;
       box-shadow: 0 2px 10px rgba(245, 158, 11, 0.35);
     }
 
@@ -669,7 +669,7 @@
       font-weight: 600;
       font-size: 0.9rem;
       cursor: pointer;
-      transition: all 0.2s ease;
+      transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease;
     }
     
     .modal-actions .btn.primary {
@@ -885,7 +885,7 @@
     }
 
     .data-table tbody tr {
-      transition: background 0.2s ease;
+      transition: background-color 150ms ease, color 150ms ease;
     }
 
     .data-table tbody tr:hover {
@@ -1019,7 +1019,7 @@
       font-family: 'Inter', sans-serif;
       border: none;
       cursor: pointer;
-      transition: all 0.25s ease;
+      transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease;
       letter-spacing: 0.2px;
     }
 
@@ -1407,7 +1407,7 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      transition: all 0.2s ease;
+      transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease;
     }
 
     .edit-modal-close:hover {
@@ -1486,7 +1486,7 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      transition: all 0.2s ease;
+      transition: background-color 150ms ease, color 150ms ease, transform 150ms ease;
     }
 
     .btn-edit:hover {
@@ -2190,7 +2190,7 @@
       border-radius: 12px;
       overflow: hidden;
       box-shadow: var(--shadow);
-      transition: all 0.2s ease;
+      transition: background-color 150ms ease, border-color 150ms ease, transform 150ms ease;
       display: flex;
       flex-direction: column;
     }
@@ -2274,7 +2274,7 @@
       z-index: 2;
       border: 1px solid transparent;
       box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
-      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+      transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease;
       user-select: none;
       -webkit-tap-highlight-color: transparent;
       cursor: pointer;
@@ -2332,7 +2332,8 @@
       max-height: 0;
       opacity: 0;
       overflow: hidden;
-      transition: max-height 0.3s ease, padding 0.3s ease, opacity 0.3s ease;
+      transition: max-height 200ms ease, opacity 150ms ease;
+      will-change: max-height;
       background: rgba(0, 0, 0, 0.02);
     }
 
@@ -2380,7 +2381,7 @@
       height: 100%;
       background: var(--success);
       border-radius: 3px;
-      transition: width 0.3s ease;
+      transition: none;
     }
 
     /* Enhanced Button System */
@@ -2460,7 +2461,7 @@
       font-size: 0.8rem;
       font-weight: 600;
       cursor: pointer;
-      transition: all 0.2s ease;
+      transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease;
       box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
     }
 
@@ -7461,7 +7462,7 @@
       banner.id = 'pwBanner';
       banner.style.cssText = 'position:sticky;top:0;z-index:10000;display:flex;align-items:center;justify-content:center;gap:12px;padding:12px 24px;background:linear-gradient(135deg,#f59e0b,#d97706);color:#fff;font-weight:600;font-size:14px;box-shadow:0 2px 8px rgba(0,0,0,0.15);flex-wrap:wrap;';
       banner.innerHTML = '<span style="flex:1;min-width:200px;text-align:center;"><i class="fas fa-exclamation-triangle" style="margin-right:8px;"></i>You are using a default password. Please change it for security.</span>'
-        + '<button onclick="openChangePasswordModal()" style="padding:6px 18px;border:2px solid #fff;border-radius:6px;background:transparent;color:#fff;font-weight:700;cursor:pointer;transition:all .2s;font-size:13px;" onmouseover="this.style.background=\'#fff\';this.style.color=\'#d97706\'" onmouseout="this.style.background=\'transparent\';this.style.color=\'#fff\'">Change Password</button>'
+        + '<button onclick="openChangePasswordModal()" style="padding:6px 18px;border:2px solid #fff;border-radius:6px;background:transparent;color:#fff;font-weight:700;cursor:pointer;transition:background-color 150ms ease,color 150ms ease;font-size:13px;" onmouseover="this.style.background=\'#fff\';this.style.color=\'#d97706\'" onmouseout="this.style.background=\'transparent\';this.style.color=\'#fff\'">Change Password</button>'
         + '<button onclick="dismissPasswordBanner()" style="background:none;border:none;color:#fff;font-size:20px;cursor:pointer;padding:0 4px;opacity:0.8;" title="Dismiss">&times;</button>';
       document.body.insertBefore(banner, document.body.firstChild);
     }
@@ -8764,7 +8765,8 @@
         sectionTabBoundElements.add(tab);
         tab.addEventListener('click', event => {
           event.preventDefault();
-          if (!tab.matches('.nav-tab-item > .tab-btn')) setMobileNavOpen(false);
+          if (tab.matches('.nav-tab-item > .tab-btn')) return;
+          setMobileNavOpen(false);
           if (tab.dataset.role) {
             const roleFilter = document.getElementById('complaintRoleFilter');
             if (roleFilter) {
@@ -9042,7 +9044,7 @@
             font-size: 0.9rem;
             font-weight: 600;
             cursor: pointer;
-            transition: all 0.15s ease;
+            transition: background-color 150ms ease, color 150ms ease;
             font-family: inherit;
           "
           onmouseover="this.style.background='var(--bg-hover,rgba(255,255,255,0.06))';this.style.color='var(--text,#f0f2f7)'"
@@ -9070,7 +9072,7 @@
       font-size: 0.9rem;
       font-weight: 700;
       cursor: pointer;
-      transition: all 0.15s ease;
+      transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease;
       font-family: inherit;
       letter-spacing: 0.01em;
     }

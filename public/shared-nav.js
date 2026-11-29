@@ -134,33 +134,14 @@
     if (!container) return;
     const dropdownWrappers = container.querySelectorAll('.nav-tab-item');
 
-    function closeAllDropdowns() {
-      dropdownWrappers.forEach(wrap => {
-        wrap.classList.remove('open');
-        const btn = wrap.querySelector('.tab-btn');
-        if (btn) btn.setAttribute('aria-expanded', 'false');
-        const dd = wrap.querySelector('.nav-dropdown');
-        if (dd) {
-          dd.style.opacity = '0';
-          dd.style.visibility = 'hidden';
-          dd.style.pointerEvents = 'none';
-        }
-      });
+    function setOpen(wrap, open) {
+      wrap.classList.toggle('open', open);
+      const btn = wrap.querySelector('.tab-btn');
+      if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
     }
 
-    function positionDropdown(wrap) {
-      return; // accordion layout — no flyout positioning
-      const btn = wrap.querySelector('.tab-btn');
-      const dd = wrap.querySelector('.nav-dropdown');
-      if (!btn || !dd) return;
-      const rect = btn.getBoundingClientRect();
-      const isFixed = getComputedStyle(dd).position === 'fixed';
-      dd.style.top = (isFixed ? rect.bottom : rect.bottom + window.scrollY) + 'px';
-      dd.style.left = rect.left + 'px';
-      dd.style.minWidth = rect.width + 'px';
-      dd.style.opacity = '1';
-      dd.style.visibility = 'visible';
-      dd.style.pointerEvents = 'auto';
+    function closeAllDropdowns() {
+      dropdownWrappers.forEach(wrap => setOpen(wrap, false));
     }
 
     dropdownWrappers.forEach(wrap => {
@@ -168,83 +149,40 @@
       let closeTimeout = null;
       let lastHoverTime = 0;
 
-      // Mouse enter / leave with smooth 120ms dismissal buffer (desktop only)
-      wrap.addEventListener('mouseenter', () => {
+      wrap.addEventListener('pointerenter', event => {
+        if (event.pointerType === 'touch') return;
         if (window.innerWidth <= 768) return;
         lastHoverTime = Date.now();
         clearTimeout(closeTimeout);
         closeAllDropdowns();
-        wrap.classList.add('open');
-        if (btn) btn.setAttribute('aria-expanded', 'true');
-        positionDropdown(wrap);
+        setOpen(wrap, true);
       });
 
-      wrap.addEventListener('mouseleave', () => {
+      wrap.addEventListener('pointerleave', event => {
+        if (event.pointerType === 'touch') return;
         if (window.innerWidth <= 768) return;
+        clearTimeout(closeTimeout);
         closeTimeout = setTimeout(() => {
-          wrap.classList.remove('open');
-          if (btn) btn.setAttribute('aria-expanded', 'false');
-          const dd = wrap.querySelector('.nav-dropdown');
-          if (dd) {
-            dd.style.opacity = '0';
-            dd.style.visibility = 'hidden';
-            dd.style.pointerEvents = 'none';
-          }
+          setOpen(wrap, false);
         }, 120);
       });
 
-      // Keep dropdown open while mouse moves from tab to list
-      const dd = wrap.querySelector('.nav-dropdown');
-      if (dd) {
-        dd.addEventListener('mouseenter', () => {
-          clearTimeout(closeTimeout);
-          wrap.classList.add('open');
-          if (btn) btn.setAttribute('aria-expanded', 'true');
-          dd.style.opacity = '1';
-          dd.style.visibility = 'visible';
-          dd.style.pointerEvents = 'auto';
-        });
-        dd.addEventListener('mouseleave', () => {
-          if (window.innerWidth <= 768) return;
-          closeTimeout = setTimeout(() => {
-            wrap.classList.remove('open');
-            if (btn) btn.setAttribute('aria-expanded', 'false');
-            dd.style.opacity = '0';
-            dd.style.visibility = 'hidden';
-            dd.style.pointerEvents = 'none';
-          }, 120);
-        });
-      }
-
-      // Keyboard click or tap toggle
       if (btn) {
         btn.addEventListener('click', (e) => {
           e.preventDefault();
           e.stopPropagation();
-          // If desktop hover just opened it in the last 400ms, keep it open on click
           if (Date.now() - lastHoverTime < 400 && wrap.classList.contains('open')) {
             return;
           }
           const isOpen = wrap.classList.contains('open');
           closeAllDropdowns();
-          if (!isOpen) {
-            wrap.classList.add('open');
-            btn.setAttribute('aria-expanded', 'true');
-            positionDropdown(wrap);
-          }
+          if (!isOpen) setOpen(wrap, true);
         });
       }
 
       wrap.addEventListener('focusout', (e) => {
         if (!wrap.contains(e.relatedTarget)) {
-          wrap.classList.remove('open');
-          if (btn) btn.setAttribute('aria-expanded', 'false');
-          const dd = wrap.querySelector('.nav-dropdown');
-          if (dd) {
-            dd.style.opacity = '0';
-            dd.style.visibility = 'hidden';
-            dd.style.pointerEvents = 'none';
-          }
+          setOpen(wrap, false);
         }
       });
     });
@@ -261,29 +199,6 @@
       if (e.key === 'Escape') {
         closeAllDropdowns();
       }
-    });
-
-    // Reposition open dropdowns on scroll and resize
-    let scrollTimeout = null;
-    window.addEventListener('scroll', () => {
-      clearTimeout(scrollTimeout);
-      scrollTimeout = setTimeout(() => {
-        dropdownWrappers.forEach(wrap => {
-          if (wrap.classList.contains('open')) {
-            positionDropdown(wrap);
-          }
-        });
-      }, 50);
-    });
-    window.addEventListener('resize', () => {
-      clearTimeout(scrollTimeout);
-      scrollTimeout = setTimeout(() => {
-        dropdownWrappers.forEach(wrap => {
-          if (wrap.classList.contains('open')) {
-            positionDropdown(wrap);
-          }
-        });
-      }, 50);
     });
   }
 

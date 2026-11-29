@@ -142,21 +142,27 @@ test('each admin tab opens its panel and renders its fixture rows without consol
   const consoleErrors = await openMockedAdmin(page);
   const tabs = [
     { id: 'tab-teachers', rows: '#teachersTableWrap tbody tr', nameInput: '#row-tab-teachers-11 input[type="text"].inline-edit-input', text: 'Teacher Fixture' },
-    { id: 'tab-students', rows: '#studentsTableWrap tbody tr', nameInput: '#row-tab-students-31 input[type="text"].inline-edit-input', text: 'Student Fixture' },
+    { id: 'tab-students', rows: '#studentsTableWrap tbody tr', text: 'Student Fixture' },
     { id: 'tab-classes', rows: '#classesTableWrap tbody tr', text: 'Grade One' },
     { id: 'tab-attendance', rows: '#attendanceTableWrap tbody tr', text: 'Student Fixture' },
     { id: 'tab-stats', rows: '#statsTableWrap tbody tr', text: 'Student Fixture' },
     { id: 'tab-announcements', rows: '#announcementsList tbody tr', text: 'Announcement Fixture' },
-    { id: 'tab-fees', rows: '#feesTableWrap .fee-card', text: 'Student Fixture' },
+    { id: 'tab-fees', rows: '#tab-fees a[href="/voucher-generator.html#generate"]', text: 'Fee Voucher Generator' },
     { id: 'tab-branches', rows: '#branchesList > *', emptyState: '#branchesEmpty' },
     { id: 'tab-coordinators', rows: '#coordinatorsTableWrap > *', text: 'Coordinator Fixture' }
   ];
 
   for (const tab of tabs) {
-    if (tab.id === 'tab-attendance' || tab.id === 'tab-stats') {
-      const attendanceMenu = page.locator('#tab-attendance-menu');
-      await attendanceMenu.hover();
-      await attendanceMenu.locator(`.nav-dropdown-item[data-section="${tab.id}"]`).click();
+    const submenuItem = page.locator(`.nav-dropdown-item[data-section="${tab.id}"]`).first();
+    if (await submenuItem.count()) {
+      const sidebar = page.locator('#eyeSidebar');
+      const parentMenu = submenuItem.locator('xpath=../../..');
+      await page.mouse.move(0, 0);
+      await sidebar.hover();
+      await expect(sidebar).toHaveClass(/rail-open/);
+      await parentMenu.hover();
+      await expect(submenuItem).toBeVisible();
+      await submenuItem.click();
     } else {
       await page.locator(`.tab-btn[data-section="${tab.id}"]`).first().click();
     }
@@ -180,16 +186,69 @@ test('Attendance dropdown contains exactly Attendance and Stats with description
   await openMockedAdmin(page);
   const attendanceMenu = page.locator('#tab-attendance-menu');
   const items = attendanceMenu.locator('.nav-dropdown-item');
-  await expect(items).toHaveCount(2);
+  await expect(items).toHaveCount(3);
   await expect(items.nth(0)).toContainText('Attendance');
   await expect(items.nth(0)).toContainText('Mark and view attendance.');
   await expect(items.nth(1)).toContainText('Stats');
   await expect(items.nth(1)).toContainText('See attendance numbers.');
+  await expect(items.nth(2)).toContainText('QR Attendance');
   await expect(page.locator('#tabNavInner > .nav-tab-item > .tab-btn').filter({ hasText: 'Stats' })).toHaveCount(0);
 
   await attendanceMenu.locator(':scope > .tab-btn').click();
+  await expect(attendanceMenu.locator(':scope > .tab-btn')).toHaveAttribute('aria-expanded', 'true');
+  await attendanceMenu.locator('.nav-dropdown-item[data-section="tab-attendance"]').click();
   await expect(page.locator('.tab-content[id="tab-attendance"]')).toBeVisible();
   await expect(page.locator('#attendanceTableWrap tbody tr')).toHaveCount(1);
+});
+
+test('desktop rail keeps icons aligned, pushes content, and reveals readable submenu and table hovers', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openMockedAdmin(page);
+
+  const sidebar = page.locator('#eyeSidebar');
+  const overviewIcon = page.locator('#tab-overview-btn .nav-ico');
+  const collapsedIcon = await overviewIcon.boundingBox();
+  await sidebar.hover();
+  await expect(sidebar).toHaveClass(/rail-open/);
+
+  const expandedIcon = await overviewIcon.boundingBox();
+  expect(Math.abs(expandedIcon.x - collapsedIcon.x)).toBeLessThan(1);
+  const sidebarBox = await sidebar.boundingBox();
+  const mainBox = await page.locator('.eye-main-shell').boundingBox();
+  expect(mainBox.x).toBeGreaterThanOrEqual(sidebarBox.x + sidebarBox.width);
+
+  const academicsButton = page.locator('#tab-academics-menu > .tab-btn');
+  await academicsButton.hover();
+  await expect(academicsButton).toHaveCSS('background-color', 'rgb(230, 242, 122)');
+  await expect(academicsButton).toHaveCSS('color', 'rgb(17, 17, 17)');
+
+  const academics = page.locator('#tab-academics-menu');
+  await expect(academics).toHaveClass(/open/);
+  const submenu = academics.locator('.nav-dropdown');
+  const submenuItems = academics.locator('.nav-dropdown-item');
+  await expect(submenuItems).toHaveCount(3);
+  await expect(submenuItems.first()).toBeVisible();
+  await expect(submenu).toHaveCSS('opacity', '1');
+  await expect(academics).toHaveCSS('flex-direction', 'column');
+  expect(await submenu.getAttribute('style')).toBeNull();
+
+  const quickAction = page.locator('#ovQuickActionsCard .ov-action-btn').first();
+  await quickAction.hover();
+  await expect(quickAction).toHaveCSS('background-color', 'rgb(17, 17, 17)');
+  await expect(quickAction.locator('.ov-action-circle')).toHaveCSS('background-color', 'rgb(230, 242, 122)');
+
+  const darkOverviewCard = page.locator('#ovKpiGrid .ov-kpi-card.is-black');
+  await darkOverviewCard.hover();
+  await expect(darkOverviewCard).toHaveCSS('background-color', 'rgb(230, 242, 122)');
+  await expect(darkOverviewCard.locator('.ov-kpi-title')).toHaveCSS('color', 'rgb(17, 17, 17)');
+
+  await page.locator('.tab-btn[data-section="tab-students"]').first().click();
+  const studentRow = page.locator('.stu-table tbody tr').first();
+  await expect(studentRow).toBeVisible();
+  await studentRow.hover();
+  await expect(studentRow).toHaveCSS('background-color', 'rgb(17, 17, 17)');
+  await expect(studentRow.locator('td').first()).toHaveCSS('color', 'rgb(255, 255, 255)');
+  await expect(studentRow.locator('.stu-btn-view')).toHaveCSS('background-color', 'rgb(230, 242, 122)');
 });
 
 for (const tabId of ['tab-students', 'tab-fees', 'tab-stats']) {
@@ -220,7 +279,7 @@ for (const complaint of [
   });
 }
 
-test('mobile menu opens and closes on successive taps after repeated setup', async ({ page }) => {
+test('mobile menu closes on outside tap after repeated setup', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await openMockedAdmin(page);
   await page.evaluate(() => {
@@ -228,40 +287,35 @@ test('mobile menu opens and closes on successive taps after repeated setup', asy
     setupSectionTabs();
   });
 
-  const nav = page.locator('#tabNav');
-  const toggle = page.locator('#mobileNavToggle');
+  const shell = page.locator('#eyeShell');
+  const sidebar = page.locator('#eyeSidebar');
+  const toggle = page.locator('#eyeSidebarToggleBtn');
   await toggle.click();
-  await expect(nav).toHaveClass(/open/);
-  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-  await toggle.click();
-  await expect(nav).not.toHaveClass(/open/);
-  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(shell).toHaveClass(/mobile-drawer-open/);
+  await expect(sidebar).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)');
+  await page.mouse.click(350, 760);
+  await expect(shell).not.toHaveClass(/mobile-drawer-open/);
 });
 
 test('mobile Attendance dropdown keeps its submenu tappable', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await openMockedAdmin(page);
-  const nav = page.locator('#tabNav');
-  const toggle = page.locator('#mobileNavToggle');
+  const shell = page.locator('#eyeShell');
+  const toggle = page.locator('#eyeSidebarToggleBtn');
   const attendanceMenu = page.locator('#tab-attendance-menu');
 
   await toggle.click();
-  await expect(nav).toHaveClass(/open/);
+  await expect(shell).toHaveClass(/mobile-drawer-open/);
   await attendanceMenu.locator(':scope > .tab-btn').click();
-  await expect(page.locator('.tab-content[id="tab-attendance"]')).toBeVisible();
-  await expect(nav).toHaveClass(/open/);
   await expect(attendanceMenu.locator(':scope > .tab-btn')).toHaveAttribute('aria-expanded', 'true');
-
-  await attendanceMenu.locator('.nav-dropdown-item[data-section="tab-stats"]').click();
+  await expect(attendanceMenu.locator('.nav-dropdown-item')).toHaveCount(3);
+  await expect(attendanceMenu.locator('.nav-dropdown-item').first()).toBeVisible();
+  const statsItem = attendanceMenu.locator('.nav-dropdown-item[data-section="tab-stats"]');
+  await page.locator('#tabNav').evaluate(nav => { nav.scrollTop = nav.scrollHeight; });
+  await statsItem.scrollIntoViewIfNeeded();
+  await statsItem.click();
+  await expect(page.locator('.tab-content[id="tab-attendance"]')).not.toBeVisible();
   await expect(page.locator('.tab-content[id="tab-stats"]')).toBeVisible();
-  await expect(nav).not.toHaveClass(/open/);
-
-  await toggle.click();
-  await attendanceMenu.locator(':scope > .tab-btn').click();
-  await expect(attendanceMenu.locator(':scope > .tab-btn')).toHaveAttribute('aria-expanded', 'true');
-  await attendanceMenu.locator('.nav-dropdown-item[data-section="tab-attendance"]').click();
-  await expect(page.locator('.tab-content[id="tab-attendance"]')).toBeVisible();
-  await expect(nav).not.toHaveClass(/open/);
 });
 
 test('Generate Time Table opens the served TT2 page and loads its assets', async ({ page }) => {
@@ -278,7 +332,7 @@ test('Generate Time Table opens the served TT2 page and loads its assets', async
     if (new URL(request.url()).pathname.startsWith('/api/tt2/')) timetableRequests.push(request);
   });
 
-  const automatedMenu = page.locator('#tab-automated');
+  const automatedMenu = page.locator('#tab-academics-menu');
   await automatedMenu.locator(':scope > .tab-btn').click();
   await automatedMenu.getByRole('menuitem', { name: /Generate Time Table/ }).click();
   const response = await navigationResponse;

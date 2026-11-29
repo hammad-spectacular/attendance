@@ -36,7 +36,7 @@ body {
   bottom: 24px;
   height: calc(100dvh - 48px);
   z-index: 900;
-  transition: width 0.2s cubic-bezier(0.4, 0, 0.2, 1), transform 0.22s ease;
+  transition: transform 220ms ease;
   overflow: hidden;
 }
 
@@ -1296,7 +1296,7 @@ body {
   width: 100%;
   border-radius: var(--radius-pill);
   background: var(--accent);
-  transition: height 0.3s ease;
+  transition: none;
 }
 
 .ov-bar-col.today .ov-bar-fill {
@@ -1709,39 +1709,46 @@ body {
 .eye-sidebar{overflow:visible}
 .eye-sidebar .eye-brand-text,
 .eye-sidebar .tab-btn span,
-.eye-sidebar .nav-arrow{opacity:0;transition:opacity .15s ease .06s;white-space:nowrap}
-.eye-sidebar .eye-sidebar-brand{justify-content:center;padding:0}
-.eye-sidebar .tab-btn{width:44px;height:44px;margin:0 auto;padding:0;justify-content:center;gap:0}
-.eye-sidebar .nav-tab-item{display:flex;justify-content:center}
-.eye-sidebar .nav-tab-item>.tab-btn{width:44px;margin:0}
-.eye-sidebar .nav-tab-item.open>.nav-dropdown{display:grid}
+.eye-sidebar .nav-arrow{opacity:0;transition:opacity var(--hover-transition);white-space:nowrap}
+.eye-sidebar .eye-sidebar-brand{justify-content:flex-start;padding:0 var(--sidebar-inset)}
+.eye-sidebar .eye-brand-text{overflow:hidden;visibility:hidden}
+.eye-sidebar .tab-nav{padding-left:var(--sidebar-inset);padding-right:var(--sidebar-inset)}
+.eye-sidebar .tab-nav-inner{width:100%;margin:0;align-items:stretch !important}
+.eye-sidebar .tab-btn{width:100%;height:var(--sidebar-item-size);margin:0;padding:0 12px;justify-content:flex-start;gap:var(--sidebar-item-gap);border-radius:var(--sidebar-item-radius);font-size:var(--sidebar-label-size);transition:background-color var(--hover-transition),color var(--hover-transition),border-color var(--hover-transition),transform var(--hover-transition)}
+.eye-sidebar .tab-btn i:first-child,.eye-sidebar .tab-btn .nav-ico{width:var(--sidebar-icon-size);height:var(--sidebar-icon-size);flex:0 0 var(--sidebar-icon-size)}
+.eye-sidebar .nav-tab-item{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;width:100%}
+.eye-sidebar .nav-tab-item>.tab-btn{width:100%;margin:0}
+.eye-sidebar .nav-dropdown{display:grid;grid-template-rows:0fr;opacity:0;visibility:hidden;transition:grid-template-rows 200ms ease,opacity var(--hover-transition),visibility var(--hover-transition)}
+.eye-sidebar .nav-dropdown-inner{min-height:0;overflow:hidden;padding-top:0;padding-bottom:0}
+.eye-sidebar .nav-dropdown-item{display:flex;align-items:center;min-height:40px;padding:0 10px;border-radius:var(--sidebar-item-radius);color:#D4D4CE;font-size:13px;transition:background-color var(--hover-transition),color var(--hover-transition)}
+.eye-sidebar .nav-dropdown-item .nav-dropdown-title{color:inherit}
+.eye-sidebar .nav-tab-item.open>.nav-dropdown{grid-template-rows:1fr;opacity:1;visibility:visible}
+.eye-sidebar .nav-tab-item.open>.tab-btn .nav-arrow{transform:rotate(180deg);opacity:1}
 @media (hover:hover) and (pointer:fine) and (min-width:1024px){
   .eye-hamburger-btn{display:none !important}
-  .eye-sidebar{position:fixed;left:24px;top:24px;bottom:24px;width:76px;height:auto;transition:width .2s cubic-bezier(.4,0,.2,1)}
-  .eye-main-shell{margin-left:88px}
+  .eye-sidebar{position:sticky;left:auto;top:24px;bottom:auto;width:var(--sidebar-collapsed-w);flex:0 0 var(--sidebar-collapsed-w);height:calc(100dvh - 48px);align-self:flex-start;transition:none}
   .eye-sidebar.rail-open{
-    width:264px;z-index:950;
-    box-shadow:var(--shadow-lg);
+    width:264px;flex-basis:264px;z-index:900;
   }
   .eye-sidebar.rail-open .eye-brand-text,
   .eye-sidebar.rail-open .tab-btn span,
-  .eye-sidebar.rail-open .nav-arrow{opacity:1}
-  .eye-sidebar.rail-open .eye-sidebar-brand{justify-content:flex-start;padding:0 var(--space-4)}
-  .eye-sidebar.rail-open .tab-btn{width:100%;margin:0;padding:0 var(--space-3);justify-content:flex-start}
+  .eye-sidebar.rail-open .nav-arrow{opacity:1;visibility:visible}
+  .eye-sidebar.rail-open .eye-brand-text{visibility:visible}
+  .eye-sidebar.rail-open .tab-btn span{display:inline;visibility:visible}
+  .eye-sidebar.rail-open .eye-sidebar-brand{justify-content:flex-start;padding:0 var(--sidebar-inset)}
+  .eye-sidebar.rail-open .tab-btn{width:100%;margin:0;padding:0 12px;justify-content:flex-start}
   .eye-sidebar.rail-open .nav-tab-item>.tab-btn{width:100%;margin:0}
   .eye-sidebar.rail-open .nav-tab-item.open>.nav-dropdown{display:grid}
 }
-/* collapsed: hide accordion children entirely */
+/* Keep the icon rail compact; the desktop hover expansion reveals its accordion. */
 @media (hover:hover) and (pointer:fine) and (min-width:1024px){
   .eye-sidebar:not(.rail-open) .nav-tab-item.open>.nav-dropdown{
-  display:block;position:fixed;left:88px;top:auto;z-index:960;
-  width:230px;background:#1E1E1D;border:1px solid #2A2A28;border-radius:16px;
-  padding:8px;box-shadow:0 18px 50px rgba(0,0,0,.45);
-}
-.eye-sidebar:not(.rail-open) .nav-tab-item.open>.nav-dropdown .nav-dropdown-inner{
-  margin:0;border:none;padding:0;
-}
-.eye-sidebar:not(.rail-open) .nav-dropdown-item{color:#E8E8E4}
+    display:none;
+  }
+  .eye-sidebar:not(.rail-open) .tab-btn{width:var(--sidebar-item-size);max-width:var(--sidebar-item-size);margin:0 auto;padding:0;justify-content:center;gap:0}
+  .eye-sidebar:not(.rail-open) .tab-btn span,
+  .eye-sidebar:not(.rail-open) .tab-btn .nav-arrow{display:none}
+  .eye-sidebar:not(.rail-open) .tab-nav-inner{align-items:center !important}
 }
 
 /* ================= Mobile / touch: slide-in drawer ================= */
@@ -1751,13 +1758,14 @@ body {
   .eye-sidebar .eye-brand-text,
   .eye-sidebar .tab-btn span,
   .eye-sidebar .nav-arrow{opacity:1 !important}
-  .eye-sidebar .eye-sidebar-brand{justify-content:flex-start;padding:0 var(--space-4)}
-  .eye-sidebar .tab-btn{width:100%;margin:0;padding:0 var(--space-3);justify-content:flex-start}
+  .eye-sidebar .eye-brand-text{visibility:visible}
+  .eye-sidebar .eye-sidebar-brand{justify-content:flex-start;padding:0 var(--sidebar-inset)}
+  .eye-sidebar .tab-btn{width:100%;margin:0;padding:0 12px;justify-content:flex-start}
   .eye-sidebar .nav-tab-item>.tab-btn{width:100%;margin:0}
   .eye-sidebar .nav-tab-item.open>.nav-dropdown{display:grid}
 }
 @media (max-width:1023px){
-  .eye-sidebar{position:fixed;left:8px;top:8px;bottom:8px;height:auto;transform:translateX(-115%);z-index:950;transition:transform .22s ease}
+  .eye-sidebar{position:fixed;left:8px;top:8px;bottom:8px;height:auto;transform:translateX(-115%);z-index:950;transition:transform 220ms ease}
   .eye-shell.mobile-drawer-open .eye-sidebar{transform:translateX(0)}
 }
 
@@ -1767,7 +1775,7 @@ body {
 .att-clear{background:none;border:none;color:var(--ink-2);font-size:13px;font-weight:500;cursor:pointer;padding:8px 4px;text-decoration:underline}
 .att-clear:hover{color:var(--ink)}
 .att-status-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
-.att-pill{display:inline-flex;align-items:center;gap:7px;height:40px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--ink);font-size:13px;font-weight:500;cursor:pointer;font-family:inherit;transition:all .15s}
+.att-pill{display:inline-flex;align-items:center;gap:7px;height:40px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--ink);font-size:13px;font-weight:500;cursor:pointer;font-family:inherit;transition:background-color var(--hover-transition),border-color var(--hover-transition),color var(--hover-transition),transform var(--hover-transition)}
 .att-pill:hover{border-color:var(--ink)}
 .att-pill.active{background:var(--ink);color:#fff;border-color:var(--ink)}
 .att-dot{width:8px;height:8px;border-radius:999px;display:inline-block}
@@ -1822,63 +1830,168 @@ body {
   }
 }
 
-/* ===== Rail dropdown: kill legacy flyout styles from shared-nav.css ===== */
+/* Rail dropdown reset and accordion */
 .eye-sidebar .nav-dropdown{
-  position:static;top:auto;left:auto;margin:0;min-width:0;max-width:none;
-  background:transparent;border:none;border-radius:0;box-shadow:none;
-  padding:0;transform:none;opacity:1;visibility:visible;pointer-events:auto;
+  position:static;
+  top:auto;
+  left:auto;
+  min-width:0;
+  max-width:none;
+  margin:0;
+  padding:0;
+  border:0;
+  border-radius:0;
+  background:transparent;
+  box-shadow:none;
+  transform:none;
+  pointer-events:none;
 }
 .eye-sidebar .nav-dropdown-inner{display:block}
-/* deep-lime hover, one accent everywhere in the rail */
-.eye-sidebar .tab-btn:hover,.eye-sidebar .nav-tab-item:hover>.tab-btn{background:rgba(201,218,63,.22);color:#fff}
-.eye-sidebar .tab-btn:hover i:first-child,.eye-sidebar .nav-tab-item:hover>.tab-btn i:first-child{color:var(--lime,#E6F27A)}
-.eye-sidebar .nav-dropdown-item:hover{background:rgba(201,218,63,.22);color:#fff}
-.eye-sidebar .nav-dropdown-item:hover i{color:var(--lime,#E6F27A)}
+.eye-sidebar .nav-tab-item.open>.nav-dropdown{pointer-events:auto;visibility:visible;opacity:1}
+.eye-sidebar .nav-tab-item:not(.open)>.nav-dropdown{visibility:hidden;opacity:0}
+.eye-sidebar .nav-dropdown-item:hover,
+.eye-sidebar .nav-dropdown-item:focus-visible{background:var(--rail-hover);color:var(--hover-text)}
+.eye-sidebar .nav-dropdown-item:hover .nav-dropdown-title,
+.eye-sidebar .nav-dropdown-item:focus-visible .nav-dropdown-title{color:var(--hover-text)}
+.eye-sidebar .nav-dropdown-item.active,
+.eye-sidebar .nav-dropdown-item.active .nav-dropdown-title{color:var(--hover-accent)}
+.eye-sidebar .tab-btn .nav-ico{width:var(--sidebar-icon-size);height:var(--sidebar-icon-size);flex:0 0 var(--sidebar-icon-size);color:var(--rail-icon)}
+.eye-sidebar .tab-btn .nav-arrow{margin-left:auto;transition:transform var(--hover-transition),opacity var(--hover-transition)}
+.eye-sidebar .tab-btn:hover,
+.eye-sidebar .nav-tab-item:hover>.tab-btn,
+.eye-sidebar .tab-btn:focus-visible{background:var(--rail-hover);color:var(--hover-text)}
+.eye-sidebar .tab-btn:hover i:first-child,
+.eye-sidebar .nav-tab-item:hover>.tab-btn i:first-child,
+.eye-sidebar .tab-btn:hover .nav-ico,
+.eye-sidebar .nav-tab-item:hover>.tab-btn .nav-ico,
+.eye-sidebar .tab-btn:focus-visible .nav-ico{color:var(--hover-accent)}
+.eye-sidebar .tab-btn.active,
+.eye-sidebar .tab-btn.active:hover{background:var(--rail-active);color:var(--hover-text)}
+.eye-sidebar .tab-btn.active i:first-child,
+.eye-sidebar .tab-btn.active .nav-ico{color:var(--hover-accent)}
+.eye-sidebar .nav-tab-item.open>.nav-dropdown{grid-template-rows:1fr}
 
-/* inline SVG rail icons */
-.eye-sidebar .tab-btn .nav-ico{width:20px;height:20px;flex-shrink:0;color:var(--rail-icon,#9A9A94);display:inline-block}
-.eye-sidebar .tab-btn:hover .nav-ico,.eye-sidebar .nav-tab-item:hover>.tab-btn .nav-ico{color:#fff}
-.eye-sidebar .tab-btn.active .nav-ico{color:var(--lime,#E6F27A)}
-.eye-sidebar .nav-dropdown-item .nav-ico{width:14px;height:14px;color:var(--rail-icon,#9A9A94)}
-.nav-ico.nav-arrow{margin-left:auto;font-size:10px;transition:transform .2s,opacity .15s;opacity:.7}
-.eye-sidebar .nav-tab-item.open>.nav-dropdown{visibility:visible !important}
-
-/* Collapsed rail: remove label+chevron from flex layout so the 44px item
-   centers ONLY the icon — fixes icons pushed off-rail / chevron at edge */
 @media (hover:hover) and (pointer:fine) and (min-width:1024px){
-  .eye-sidebar:not(.rail-open) .tab-btn{width:44px !important;max-width:44px;overflow:hidden}
+  .eye-sidebar:not(.rail-open) .nav-tab-item.open>.nav-dropdown{display:none}
+  .eye-sidebar.rail-open .nav-tab-item.open>.nav-dropdown{display:grid}
+  .eye-sidebar:not(.rail-open) .tab-btn{width:var(--sidebar-item-size);max-width:var(--sidebar-item-size);margin:0 auto;padding:0;justify-content:center;gap:0}
   .eye-sidebar:not(.rail-open) .tab-btn span,
-  .eye-sidebar:not(.rail-open) .tab-btn .nav-arrow{display:none !important}
-  .eye-sidebar:not(.rail-open) .tab-btn .nav-ico{margin:0 auto}
-}
-@media (hover:hover) and (pointer:fine) and (min-width:1024px){
+  .eye-sidebar:not(.rail-open) .tab-btn .nav-arrow{display:none}
   .eye-sidebar:not(.rail-open) .tab-nav-inner{align-items:center !important}
-  .eye-sidebar:not(.rail-open) .tab-btn{margin:0 !important}
-}
-@media (hover:hover) and (pointer:fine) and (min-width:1024px){
-  .eye-sidebar .tab-nav-inner{flex-direction:column !important;align-items:center !important;width:100%}
-  .eye-sidebar:not(.rail-open) .tab-nav-inner > .tab-btn,
-  .eye-sidebar:not(.rail-open) .nav-tab-item{align-self:center !important;justify-content:center !important}
 }
 
-/* Push-expand: content slides right smoothly when rail opens (desktop) */
+/* Preserve the icon column when the desktop rail expands into the page layout. */
 @media (hover:hover) and (pointer:fine) and (min-width:1024px){
-  .eye-main-shell,.vg-main,.finance-body,.ds-main,.fees-body{transition:margin-left .25s cubic-bezier(.4,0,.2,1)}
-  .eye-shell.rail-open .eye-main-shell,
-  .vg-shell.rail-open .vg-main,
-  .finance-shell.rail-open .finance-body,
-  .ds-shell.rail-open .ds-main,
-  .eye-shell.rail-open .fees-body{margin-left:280px}
+  .eye-shell>.eye-main-shell{margin-left:0 !important;transition:none}
 }
 
-/* ===== Unified hover: near-black row/pill hover (one accent family) ===== */
-@media (hover:hover){
-  .data tbody tr,.students-table tbody tr,.ov-priority-row,.ov-qa-row{transition:background-color .15s ease,color .15s ease}
-  .data tbody tr:hover,.students-table tbody tr:hover{background:#1a1a1a !important;color:#fff}
-  .data tbody tr:hover td,.students-table tbody tr:hover td{color:#fff;border-color:#2a2a28}
-  .data tbody tr:hover .badge,.students-table tbody tr:hover .badge{color:#111}
-  .ov-priority-row:hover,.ov-qa-row:hover{background:#1a1a1a;color:#fff}
-  .btn-secondary:hover,.btn:not(.btn-primary):not(.btn-lime):not(.btn-danger):not(.btn-ghost){background:#111;color:#fff;border-color:#111}
-  .eye-icon-btn:hover,.eye-hdr-btn:hover{background:#1a1a1a;color:#fff}
-  .ov-black-pill-btn:hover{background:var(--lime-deep,#C9DA3F);color:#111}
+/* Shared black hover for dashboard controls, menus, rows, and cards. */
+#eyeShell :is(button,a,select,[role="menuitem"],[role="option"]):is(:hover,:focus-visible){
+  background-color:var(--hover-bg);
+  color:var(--hover-text);
+  border-color:var(--hover-bg);
+}
+#eyeShell :is(button,a,select,[role="menuitem"],[role="option"]){transition:background-color var(--hover-transition),color var(--hover-transition),border-color var(--hover-transition),transform var(--hover-transition)}
+#eyeShell :is(button,a,select,[role="menuitem"],[role="option"]):focus-visible{
+  outline:2px solid var(--hover-accent);
+  outline-offset:2px;
+}
+#eyeShell .eye-sidebar,
+#eyeShell .ov-kpi-card.is-black{
+  --hover-bg:var(--accent);
+  --hover-text:var(--accent-ink);
+  --hover-muted:#262626;
+}
+#eyeShell .eye-sidebar :is(.tab-btn,.nav-dropdown-item):is(:hover,:focus-visible){
+  background-color:var(--hover-bg);
+  border-color:transparent;
+  color:var(--hover-text);
+}
+#eyeShell .eye-sidebar :is(.tab-btn,.nav-dropdown-item):is(:hover,:focus-visible) :is(.nav-ico,i:first-child){color:var(--hover-text)}
+#eyeShell .eye-sidebar .tab-btn.active:is(:hover,:focus-visible){
+  background-color:var(--hover-bg) !important;
+  color:var(--hover-text) !important;
+}
+#eyeShell .eye-sidebar .tab-btn.active:is(:hover,:focus-visible)::before{background:var(--hover-text)}
+#eyeShell .eye-sidebar .nav-dropdown-item.active:is(:hover,:focus-visible){color:var(--hover-text)}
+#eyeShell .ov-kpi-card.is-black{
+  cursor:pointer;
+  transition:background-color var(--hover-transition),border-color var(--hover-transition),color var(--hover-transition);
+}
+#eyeShell .ov-kpi-card.is-black:hover{
+  background-color:var(--hover-bg);
+  border-color:var(--hover-bg);
+  color:var(--hover-text);
+}
+#eyeShell .ov-kpi-card.is-black:hover :is(.ov-kpi-title,.ov-kpi-value,.ov-kpi-sub,.ov-kpi-denom){color:var(--hover-text)}
+#eyeShell .ov-kpi-card.is-black:hover .ov-kpi-icon{background-color:var(--ink);color:var(--accent)}
+#eyeShell .ov-kpi-card.is-black:hover .ov-gauge-pill.filled{background-color:var(--ink)}
+#eyeShell .ov-kpi-card.is-black:hover .ov-gauge-pill.empty{border-color:rgba(17,17,17,.28)}
+#eyeShell :is(.ov-black-pill-btn,.ov-inbox-btn,.btn-primary,.ov-retry-btn):is(:hover,:focus-visible){
+  background-color:var(--accent);
+  border-color:var(--accent);
+  color:var(--accent-ink);
+}
+#eyeShell .ov-kpi-card.is-lime .ov-black-pill-btn:is(:hover,:focus-visible){
+  background-color:var(--surface-white);
+  border-color:var(--surface-white);
+  color:var(--ink);
+}
+#eyeShell .eye-year-pill:is(:hover,:focus-within){
+  background-color:var(--hover-bg);
+  border-color:var(--hover-bg);
+  color:var(--hover-text);
+}
+#eyeShell .eye-year-pill:is(:hover,:focus-within) .eye-year-select{
+  background-color:transparent;
+  color:var(--hover-text);
+}
+#eyeShell .ov-inbox-item:is(:hover,:focus-within){
+  background-color:var(--hover-bg);
+  border-color:var(--hover-bg);
+  transition:background-color var(--hover-transition),color var(--hover-transition),border-color var(--hover-transition);
+}
+#eyeShell .ov-inbox-item{transition:background-color var(--hover-transition),color var(--hover-transition),border-color var(--hover-transition)}
+#eyeShell .ov-inbox-item:is(:hover,:focus-within) .ov-inbox-title{color:var(--hover-text)}
+#eyeShell .ov-inbox-item:is(:hover,:focus-within) .ov-inbox-meta{color:var(--hover-muted)}
+#eyeShell .ov-action-btn:is(:hover,:focus-visible) .ov-action-arrow{color:var(--hover-accent)}
+#eyeShell .ov-action-btn:is(:hover,:focus-visible) .ov-action-circle{background-color:var(--hover-accent);color:var(--accent-ink)}
+#eyeShell table tbody tr:is(:hover,:focus-within){
+  background-color:var(--hover-bg) !important;
+  color:var(--hover-text);
+}
+#eyeShell table tbody tr{transition:background-color var(--hover-transition),color var(--hover-transition)}
+#eyeShell table tbody tr:is(:hover,:focus-within)>td{
+  background-color:transparent;
+  border-color:#2A2A28;
+  color:var(--hover-text) !important;
+}
+#eyeShell table tbody tr:is(:hover,:focus-within)>td *:not(.badge):not(.status-badge):not(.att-chip):not(.att-class-chip):not(.att-avatar):not(.stu-btn-view):not(.stu-kebab-btn):not(input):not(select){
+  color:var(--hover-text) !important;
+}
+#eyeShell table tbody tr:is(:hover,:focus-within) input[type="checkbox"]{accent-color:var(--hover-accent)}
+#eyeShell table tbody tr:is(:hover,:focus-within) :is(.badge,.status-badge,.att-chip,.att-class-chip){
+  color:var(--accent-ink) !important;
+}
+#eyeShell table tbody tr:is(:hover,:focus-within) :is(.stu-btn-view,.stu-kebab-btn){
+  background-color:var(--hover-accent);
+  border-color:var(--hover-accent);
+  color:var(--accent-ink);
+}
+#eyeShell table tbody tr:is(:hover,:focus-within) :is(.stu-btn-view,.stu-kebab-btn):is(:hover,:focus-visible){
+  background-color:var(--hover-text);
+  border-color:var(--hover-text);
+  color:var(--hover-bg);
+}
+
+@media (prefers-reduced-motion:reduce){
+  .eye-sidebar,
+  .eye-sidebar *,
+  #eyeShell :is(button,a,select,[role="menuitem"],[role="option"]),
+  #eyeShell table tbody tr,
+  #eyeShell .ov-inbox-item{
+    animation:none !important;
+    transition:none !important;
+    scroll-behavior:auto !important;
+  }
 }
