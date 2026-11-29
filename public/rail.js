@@ -18,23 +18,28 @@
     sidebar.dataset.railBound = '1';
     let openTimer = null, closeTimer = null;
 
+    const shell = sidebar.closest('.eye-shell,.vg-shell,.finance-shell,.ds-shell');
+    function setOpen(on) {
+      sidebar.classList.toggle('rail-open', on);
+      if (shell) shell.classList.toggle('rail-open', on);
+    }
     function open() {
       clearTimeout(closeTimer);
       if (isDesktop() && !sidebar.classList.contains('rail-open')) {
         clearTimeout(openTimer);
-        openTimer = setTimeout(() => sidebar.classList.add('rail-open'), OPEN_DELAY);
+        openTimer = setTimeout(() => setOpen(true), OPEN_DELAY);
       }
     }
     function close() {
       clearTimeout(openTimer);
       if (sidebar.classList.contains('rail-open')) {
         clearTimeout(closeTimer);
-        closeTimer = setTimeout(() => sidebar.classList.remove('rail-open'), CLOSE_DELAY);
+        closeTimer = setTimeout(() => setOpen(false), CLOSE_DELAY);
       }
     }
     function closeNow() {
       clearTimeout(openTimer); clearTimeout(closeTimer);
-      sidebar.classList.remove('rail-open');
+      setOpen(false);
     }
 
     sidebar.addEventListener('pointerenter', open);

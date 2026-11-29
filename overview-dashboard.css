@@ -1733,7 +1733,15 @@ body {
 }
 /* collapsed: hide accordion children entirely */
 @media (hover:hover) and (pointer:fine) and (min-width:1024px){
-  .eye-sidebar:not(.rail-open) .nav-tab-item.open>.nav-dropdown{display:none}
+  .eye-sidebar:not(.rail-open) .nav-tab-item.open>.nav-dropdown{
+  display:block;position:fixed;left:88px;top:auto;z-index:960;
+  width:230px;background:#1E1E1D;border:1px solid #2A2A28;border-radius:16px;
+  padding:8px;box-shadow:0 18px 50px rgba(0,0,0,.45);
+}
+.eye-sidebar:not(.rail-open) .nav-tab-item.open>.nav-dropdown .nav-dropdown-inner{
+  margin:0;border:none;padding:0;
+}
+.eye-sidebar:not(.rail-open) .nav-dropdown-item{color:#E8E8E4}
 }
 
 /* ================= Mobile / touch: slide-in drawer ================= */
@@ -1851,4 +1859,26 @@ body {
   .eye-sidebar .tab-nav-inner{flex-direction:column !important;align-items:center !important;width:100%}
   .eye-sidebar:not(.rail-open) .tab-nav-inner > .tab-btn,
   .eye-sidebar:not(.rail-open) .nav-tab-item{align-self:center !important;justify-content:center !important}
+}
+
+/* Push-expand: content slides right smoothly when rail opens (desktop) */
+@media (hover:hover) and (pointer:fine) and (min-width:1024px){
+  .eye-main-shell,.vg-main,.finance-body,.ds-main,.fees-body{transition:margin-left .25s cubic-bezier(.4,0,.2,1)}
+  .eye-shell.rail-open .eye-main-shell,
+  .vg-shell.rail-open .vg-main,
+  .finance-shell.rail-open .finance-body,
+  .ds-shell.rail-open .ds-main,
+  .eye-shell.rail-open .fees-body{margin-left:280px}
+}
+
+/* ===== Unified hover: near-black row/pill hover (one accent family) ===== */
+@media (hover:hover){
+  .data tbody tr,.students-table tbody tr,.ov-priority-row,.ov-qa-row{transition:background-color .15s ease,color .15s ease}
+  .data tbody tr:hover,.students-table tbody tr:hover{background:#1a1a1a !important;color:#fff}
+  .data tbody tr:hover td,.students-table tbody tr:hover td{color:#fff;border-color:#2a2a28}
+  .data tbody tr:hover .badge,.students-table tbody tr:hover .badge{color:#111}
+  .ov-priority-row:hover,.ov-qa-row:hover{background:#1a1a1a;color:#fff}
+  .btn-secondary:hover,.btn:not(.btn-primary):not(.btn-lime):not(.btn-danger):not(.btn-ghost){background:#111;color:#fff;border-color:#111}
+  .eye-icon-btn:hover,.eye-hdr-btn:hover{background:#1a1a1a;color:#fff}
+  .ov-black-pill-btn:hover{background:var(--lime-deep,#C9DA3F);color:#111}
 }
