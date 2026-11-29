@@ -136,6 +136,12 @@
 
     function setOpen(wrap, open) {
       wrap.classList.toggle('open', open);
+      const dropdown = wrap.querySelector('.nav-dropdown');
+      if (dropdown) {
+        dropdown.style.removeProperty('opacity');
+        dropdown.style.removeProperty('visibility');
+        dropdown.style.removeProperty('pointer-events');
+      }
       const btn = wrap.querySelector('.tab-btn');
       if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
     }

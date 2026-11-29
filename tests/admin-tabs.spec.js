@@ -194,8 +194,18 @@ test('Attendance dropdown contains exactly Attendance and Stats with description
   await expect(items.nth(2)).toContainText('QR Attendance');
   await expect(page.locator('#tabNavInner > .nav-tab-item > .tab-btn').filter({ hasText: 'Stats' })).toHaveCount(0);
 
+  const dropdown = attendanceMenu.locator('.nav-dropdown');
+  await dropdown.evaluate(element => {
+    element.style.opacity = '0';
+    element.style.visibility = 'hidden';
+    element.style.pointerEvents = 'none';
+  });
   await attendanceMenu.locator(':scope > .tab-btn').click();
   await expect(attendanceMenu.locator(':scope > .tab-btn')).toHaveAttribute('aria-expanded', 'true');
+  await expect(dropdown).toHaveAttribute('style', '');
+  await expect(dropdown).toHaveCSS('opacity', '1');
+  await expect(dropdown).toHaveCSS('pointer-events', 'auto');
+  await expect(items.first()).toBeVisible();
   await attendanceMenu.locator('.nav-dropdown-item[data-section="tab-attendance"]').click();
   await expect(page.locator('.tab-content[id="tab-attendance"]')).toBeVisible();
   await expect(page.locator('#attendanceTableWrap tbody tr')).toHaveCount(1);
