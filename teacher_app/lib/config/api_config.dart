@@ -1,6 +1,8 @@
 class ApiConfig {
-  // Update this to your actual backend URL
-  static const String baseUrl = 'https://attendance-2-akos.onrender.com';
+  static const String baseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'http://localhost:3000',
+  );
 
   static String get loginUrl => '$baseUrl/api/auth/login';
   static String get changePasswordUrl => '$baseUrl/api/auth/change-password';

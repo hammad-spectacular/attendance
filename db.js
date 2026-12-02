@@ -5,11 +5,11 @@ const connectionString = process.env.DATABASE_URL
 
 console.log('Connection string exists:', !!connectionString)
 
+const useSsl = process.env.DATABASE_SSL !== 'false'
+
 const pool = new Pool({
   connectionString: connectionString,
-  ssl: {
-    rejectUnauthorized: true
-  },
+  ssl: useSsl ? { rejectUnauthorized: process.env.DATABASE_SSL_REJECT_UNAUTHORIZED !== 'false' } : false,
   // Keep connections warm so Neon's network path doesn't go cold between requests
   max: 10,
   idleTimeoutMillis: 30000,

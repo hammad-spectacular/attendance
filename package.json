@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "scripts": {
     "start": "node serverg.js",
+    "local": "node serverg.js",
     "dev": "nodemon serverg.js",
     "dev:ui": "browser-sync start --proxy 'http://localhost:3000' --files 'public/**,timetable/tt2/public/**,admin.html,coordinator.html,student.html,super-admin.html,teacher.html' --port 3001 --no-notify",
     "test:unit": "node --test \"unit-tests/*.test.js\"",

@@ -13,6 +13,7 @@ const { requireAuth, setPool, isCoordinator, branchFilter, requireWritableBranch
 const { createFileStore } = require('./timetable/tt2/store')
 const { createPgTt2Store } = require('./timetable/tt2/store.pg.tt2')
 const { createTt2Router } = require('./timetable/tt2/routes')
+const { createTt2FeatureCheck } = require('./timetable/tt2/feature-check')
 const { createFinanceRouter } = require('./finance-routes')
 const { createFeeRouter } = require('./fee-routes')
 const { createFeeManagementRouter } = require('./fee-management-routes')
@@ -507,24 +508,7 @@ app.get('/:page.html', (req, res, next) => {
 })
 
 const tt2Auth = requireAuth(['admin', 'super_admin', 'coordinator'])
-
-// Feature check middleware for tt2
-async function tt2FeatureCheck(req, res, next) {
-  try {
-    const tenantId = req.user.tenant_id
-    const featureResult = await pool.query(
-      'SELECT enabled FROM tenant_grants WHERE school_id = $1 AND feature_key = $2',
-      [tenantId, 'timetable']
-    )
-    if (featureResult.rows.length === 0 || !featureResult.rows[0].enabled) {
-      return res.status(403).json({ error: 'This feature is not enabled for your academy. Please contact the administrator.' })
-    }
-    next()
-  } catch (err) {
-    console.error('tt2 feature check error:', err)
-    next() // Allow access on error to avoid blocking
-  }
-}
+const tt2FeatureCheck = createTt2FeatureCheck(pool)
 
 // Get enabled features for the logged-in user's tenant
 app.get('/api/features', requireAuth(['admin', 'super_admin', 'coordinator', 'teacher', 'student']), async (req, res) => {
@@ -1790,10 +1774,11 @@ app.get('/api/auth/me', async (req, res) => {
     let token_generation = decoded.token_generation || 0
     if (table) {
       const result = await pool.query(
-        `SELECT is_first_login, token_generation FROM ${table} WHERE id = $1`,
+        `SELECT name, is_first_login, token_generation FROM ${table} WHERE id = $1`,
         [decoded.user_id]
       )
       if (result.rows.length > 0) {
+        decoded.name = result.rows[0].name
         is_first_login = result.rows[0].is_first_login
         token_generation = result.rows[0].token_generation || 0
       }
@@ -1833,6 +1818,7 @@ app.get('/api/auth/me', async (req, res) => {
     return res.status(200).json({
       id: decoded.user_id,
       role: decoded.role,
+      name: decoded.name || '',
       is_first_login,
       token: freshToken
     })
@@ -5576,8 +5562,8 @@ async function startServer() {
   for (let attempt = 1; attempt <= startupRetries + 1; attempt++) {
     try {
       await createTables()
-      app.listen(PORT, () => {
-        console.log(`Server running on port ${PORT}`)
+      app.listen(PORT, '0.0.0.0', () => {
+        console.log(`Server running locally at http://localhost:${PORT}`)
       })
       return
     } catch (error) {
