@@ -102,18 +102,21 @@ function createFeeRouter({ pool, requireAuth }) {
     return String(value).slice(0, 10)
   }
 
-  /** The fee rule in force on `asOf`: newest non-voided version effective by then. */
+  /**
+   * The fee rule in force on `asOf`: newest version effective by then. A
+   * voided row is a tombstone — it ends the rule from its effective date, so
+   * earlier versions of the same scope stop applying instead of resurrecting.
+   */
   function pickFeeVersion(rows, asOf) {
     const day = asOf instanceof Date ? isoDay(asOf) : String(asOf ?? '').slice(0, 10)
     let best = null
     for (const row of rows ?? []) {
-      if (row.voided) continue
       const eff = row.effective_from ? isoDay(row.effective_from) : FEE_EPOCH
       if (eff > day) continue
       const bestEff = best?.effective_from ? isoDay(best.effective_from) : FEE_EPOCH
       if (!best || eff > bestEff || (eff === bestEff && num(row.id) > num(best.id))) best = row
     }
-    return best
+    return best && !best.voided ? best : null
   }
 
   /** The fee rules of one student: their own row wins over the class row, then the school default. */
