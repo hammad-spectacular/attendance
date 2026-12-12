@@ -3,6 +3,7 @@
 
   var EXPANDED_KEY = 'eye-sidebar-expanded';
   var OPEN_MENU_KEY = 'eye-sidebar-open-menu';
+  var schoolName = '';
 
   function sidebarMarkup() {
     return [
@@ -29,9 +30,10 @@
       '      <div class="eye-rail-menu-head">',
       '        <div class="eye-rail-menu-name" id="railMenuName">Admin</div>',
       '        <div class="eye-rail-menu-role" id="railMenuRole">Administrator</div>',
+      '        <div class="eye-rail-menu-meta" id="railMenuMeta"></div>',
       '      </div>',
       '      <a class="eye-profile-menu-item" href="/admin.html"><i class="fas fa-gauge-high" aria-hidden="true"></i><span>Dashboard</span></a>',
-      '      <button type="button" class="eye-profile-menu-item" data-sidebar-logout><i class="fas fa-sign-out-alt" aria-hidden="true"></i><span>Log out</span></button>',
+      '      <button type="button" class="eye-profile-menu-item eye-profile-menu-item--danger" data-sidebar-logout><i class="fas fa-sign-out-alt" aria-hidden="true"></i><span>Log out</span></button>',
       '    </div>',
       '  </div>',
       '</aside>'
@@ -83,8 +85,9 @@
   }
 
   function setSchoolName(name) {
-    var schoolName = String(name || '').trim();
-    if (!schoolName) return;
+    var school = String(name || '').trim();
+    schoolName = school;
+    if (!school) return;
     var nameElement = document.getElementById('sidebarSchoolName');
     var logoElement = document.getElementById('sidebarBrandLogo');
     if (nameElement) nameElement.textContent = schoolName;
@@ -171,6 +174,23 @@
     container.querySelectorAll('a[href^="#tab-"]').forEach(function (link) {
       link.setAttribute('href', '/admin.html' + link.getAttribute('href'));
     });
+  }
+
+  function currentPageLabel(container) {
+    var active = container && container.querySelector('.tab-btn.active span, .nav-dropdown-item.active span');
+    var label = active ? active.textContent.trim() : '';
+    if (!label) label = (document.title || '').replace(/\s*[|\-–]\s*The Eye.*$/i, '').trim();
+    return label;
+  }
+
+  function updateAccountMeta(container) {
+    var meta = document.getElementById('railMenuMeta');
+    if (!meta) return;
+    var parts = [];
+    if (schoolName) parts.push(schoolName);
+    var page = currentPageLabel(container);
+    if (page) parts.push(page);
+    meta.textContent = parts.length ? parts.join(' · ') : 'Signed in';
   }
 
   function setDrawerOpen(shell, open, toggle) {
@@ -282,7 +302,9 @@
     if (avatarButton && accountMenu) {
       avatarButton.addEventListener('click', function (event) {
         event.stopPropagation();
+        var opening = !accountMenu.classList.contains('open');
         accountMenu.classList.toggle('open');
+        if (opening) updateAccountMeta(container);
       });
       document.addEventListener('click', function (event) {
         if (!accountMenu.contains(event.target) && !avatarButton.contains(event.target)) {
