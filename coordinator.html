@@ -1517,7 +1517,12 @@ async function load() {
   const grants = data.grants || {};
   const profile = data.profile || {};
 
-  document.getElementById('userName').textContent = profile.name || 'Coordinator';
+  const displayName = (n) => {
+    const raw = String(n || '').trim();
+    const clean = raw.replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').trim();
+    return clean || raw;
+  };
+  document.getElementById('userName').textContent = displayName(profile.name) || 'Coordinator';
   document.getElementById('userId').textContent = profile.login_id || '';
 
   myClasses = Array.isArray(data.classes) ? data.classes : [];

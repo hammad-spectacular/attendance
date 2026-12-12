@@ -55,13 +55,21 @@
     }
   }
 
+  // Account names are stored with an optional parenthetical note (e.g.
+  // "hammad (web designer)"). The menu shows the person's name only.
+  function displayName(name) {
+    var raw = String(name || '').trim();
+    var clean = raw.replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').trim();
+    return clean || raw;
+  }
+
   function initials(name) {
-    var parts = String(name || 'Admin').replace(/\([^)]*\)/g, '').trim().split(/\s+/).filter(Boolean);
+    var parts = displayName(name || 'Admin').split(/\s+/).filter(Boolean);
     return parts.slice(0, 2).map(function (part) { return part.charAt(0).toUpperCase(); }).join('') || 'AD';
   }
 
   function setIdentity(user) {
-    var name = String(user && user.name || '').trim();
+    var name = displayName(user && user.name);
     if (!name) return;
     var avatar = document.getElementById('railAvatar');
     var menuName = document.getElementById('railMenuName');
