@@ -90,7 +90,7 @@
     table.data td{padding:12px 14px;border-bottom:1px solid var(--line-soft);vertical-align:middle}
     table.data tbody tr{height:56px}
     table.data tbody tr:last-child td{border-bottom:none}
-    table.data tbody tr:hover{background:rgba(230,242,122,.18)}
+    table.data tbody tr:hover{background:transparent}
     table.data td.num,table.data th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 
     .badge{display:inline-flex;align-items:center;padding:4px 12px;border-radius:999px;font-size:12px;font-weight:500;white-space:nowrap}
@@ -226,7 +226,7 @@
     table.data td{padding:12px 14px;border-bottom:1px solid var(--line-soft);vertical-align:middle}
     table.data tbody tr{height:56px}
     table.data tbody tr:last-child td{border-bottom:none}
-    table.data tbody tr:hover{background:rgba(230,242,122,.18)}
+    table.data tbody tr:hover{background:transparent}
     table.data td.num,table.data th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 
     .badge{display:inline-flex;align-items:center;padding:4px 12px;border-radius:999px;font-size:12px;font-weight:500;white-space:nowrap}
@@ -314,15 +314,7 @@
 .vg-pager-page{font-size:13px;color:var(--ink-2);padding:0 6px}
 .vg-pager .btn{height:40px;padding:0 18px;font-size:13px}
 
-/* deep-lime hover (hover-capable devices only) */
-@media (hover:hover){
-  .data tbody tr{transition:background .15s ease}
-  .data tbody tr:hover{background:var(--lime-deep-tint,rgba(201,218,63,.30))}
-  .btn:not(.btn-primary):not(.btn-lime):not(.btn-danger):hover{background:var(--lime-deep,#C9DA3F);border-color:var(--lime-deep-border,#B5C63A)}
-  .btn-primary:hover,.btn-lime:hover{background:var(--lime-deep,#C9DA3F);border-color:var(--lime-deep-border,#B5C63A);color:#111}
-  .tab-btn:not(.active):hover{background:var(--lime-deep,#C9DA3F);border-color:var(--lime-deep-border,#B5C63A)}
-  .form-input:hover{border-color:var(--lime-deep-border,#B5C63A)}
-}
+/* keep it simple: no color-change-on-hover sweep */
 
     /* ---------------- Print: challan (A4 landscape) ---------------- */
 
