@@ -550,16 +550,13 @@ function createFeeRouter({ pool, requireAuth }) {
       const month = body.month || E.MONTHS[new Date().getMonth()]
       const year = String(body.year || new Date().getFullYear())
 
-      const count = await withTransaction(async (client) => {
+      const { made, repriced } = await withTransaction(async (client) => {
         // Fees and presets resolve as they were in force for THIS billing
         // month, so a config saved for next month cannot leak backwards.
         const monthIdx = E.MONTHS.indexOf(month)
         const periodStart = new Date(Number(year), monthIdx < 0 ? new Date().getMonth() : monthIdx, 1)
         const db = await loadDb(client, tenantId, req.user, periodStart)
         const periodPresets = presetsForPeriod(db.branding, periodStart)
-        const alreadyBilled = new Set(
-          db.fees.filter((f) => f.month === month && String(f.year) === year).map((f) => String(f.studentId))
-        )
 
         let targets = db.students.filter((s) => !E.isLeft(s))
         if (Array.isArray(body.studentIds) && body.studentIds.length) {
@@ -573,25 +570,40 @@ function createFeeRouter({ pool, requireAuth }) {
         const classes = new Map(db.classes.map((c) => [String(c.id), c]))
 
         let made = 0
+        let repriced = 0
         for (const student of targets) {
-          if (alreadyBilled.has(String(student.id))) continue
-          const extra = presetChargesFor(db, student, periodPresets)
-          const voucher = E.newVoucher(
-            extra.length ? { ...student, monthlyCharges: [...(student.monthlyCharges ?? []), ...extra] } : student,
-            E.classLabel(classes.get(String(student.classId)), student.classId),
-            month,
-            year,
-            issued,
-            dueDate
-          )
-          if (E.insertIfNew(db, voucher)) made++
+          const spec = voucherSpecFor(db, student, periodPresets)
+          const existing = db.fees.find((v) =>
+            String(v.studentId) === String(student.id) && v.month === month && String(v.year) === String(year))
+          if (!existing) {
+            const voucher = E.newVoucher(
+              { ...student, monthlyCharges: spec.charges },
+              E.classLabel(classes.get(String(student.classId)), student.classId),
+              month,
+              year,
+              issued,
+              dueDate
+            )
+            if (E.insertIfNew(db, voucher)) made++
+            continue
+          }
+          // A voucher that is not fully paid follows the fee rules in force
+          // for its month; paid vouchers are never touched.
+          if (E.voucherStatus(existing) === 'Paid') continue
+          existing.amount = spec.amount
+          existing.baseAmount = spec.baseAmount
+          existing.discount = spec.discount
+          existing.charges = spec.charges
+          existing.remainingAnnualCharges = Math.max(0, num(student.annualCharges) - num(student.paidAnnualCharges))
+          existing.status = E.voucherStatus(existing)
+          repriced++
         }
 
         await persist(client, tenantId, db)
-        return made
+        return { made, repriced }
       })
 
-      res.json({ count, month, year })
+      res.json({ count: made, updated: repriced, month, year })
     } catch (err) {
       sendError(res, err)
     }

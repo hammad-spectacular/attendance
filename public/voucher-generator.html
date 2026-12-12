@@ -1639,10 +1639,13 @@
     const scope = state.classId === 'all' ? 'the whole school' : (classNameOf(state.classId) || 'the selected class');
     try {
       const res = await api.generateFees({ month: state.month, year: state.year, classId: state.classId });
-      toast(res.count > 0
-        ? `${plural(res.count, 'voucher')} generated for ${state.month} ${state.year} (${scope}).`
-        : `Every student in ${scope} already has a ${state.month} ${state.year} voucher.`,
-        res.count > 0 ? 'ok' : '');
+      const bits = [];
+      if (res.count > 0) bits.push(`${plural(res.count, 'voucher')} generated`);
+      if (res.updated > 0) bits.push(`${plural(res.updated, 'existing voucher')} updated to the current fee rules`);
+      toast(bits.length
+        ? `${bits.join(' and ')} for ${state.month} ${state.year} (${scope}).`
+        : `Every student in ${scope} already has a paid ${state.month} ${state.year} voucher.`,
+        bits.length ? 'ok' : '');
       await loadVouchers();
     } catch (err) {
       toast(err.message || 'The vouchers could not be generated.', 'err');
