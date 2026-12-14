@@ -1,20 +1,16 @@
 {
   "rewrites": [
     {
-      "source": "/tt2/config/(.*)",
-      "destination": "/timetable/tt2/config/$1"
-    },
-    {
       "source": "/tt2",
-      "destination": "/timetable/tt2/public/index.html"
+      "destination": "/api/index"
     },
     {
       "source": "/tt2/",
-      "destination": "/timetable/tt2/public/index.html"
+      "destination": "/api/index"
     },
     {
       "source": "/tt2/(.*)",
-      "destination": "/timetable/tt2/public/$1"
+      "destination": "/api/index"
     },
     {
       "source": "/api/(.*)",
