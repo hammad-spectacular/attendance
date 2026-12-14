@@ -743,6 +743,20 @@ test('model: unavailable slots are translated to column indices', () => {
   assert.equal(input.teachers[0].unavailableSlots[0].period, 3)
 })
 
+test('model: unavailable slots use teaching numbers even without breaks', () => {
+  const config = sampleConfig({ breaks: [] })
+  config.teachers[0].unavailableSlots = [{ day: 0, period: 1 }]
+  const input = buildSolverInput(config)
+  assert.equal(input.teachers[0].unavailableSlots[0].period, 0)
+})
+
+test('model: busy slots from other timetables map teaching numbers to column indices', () => {
+  const config = sampleConfig({ breaks: [] })
+  const busySlots = new Map([['t_a', new Set([{ day: 'Monday', period: 2 }])]])
+  const input = buildSolverInput(config, { busySlots })
+  assert.deepEqual(input.teachers[0].unavailableSlots, [{ day: 'Monday', period: 1 }])
+})
+
 test('model: manual pins become solver locks', () => {
   const config = sampleConfig()
   const locks = [{ classId: 'c1', day: 0, teachingNumber: 2, subjectId: 's_math', teacherId: 't_a' }]

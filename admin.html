@@ -3683,6 +3683,26 @@
     </div>
   </div>
 
+  <!-- ======================== PROMOTE CLASS MODAL ======================== -->
+  <div class="edit-modal" id="promoteClassModal">
+    <div class="edit-modal-card" style="max-width:420px;">
+      <div class="edit-modal-header">
+        <h3><i class="fas fa-arrow-up-right-from-square" style="margin-right:8px; color:var(--primary);"></i>Promote Whole Class</h3>
+        <button class="edit-modal-close" onclick="closePromoteClassModal()" aria-label="Close promote class modal"><i class="fas fa-times"></i></button>
+      </div>
+      <input type="hidden" id="promoteClassId">
+      <div id="promoteClassSummary" style="font-size:0.875rem;color:var(--text);font-weight:500;margin-bottom:12px;"></div>
+      <div class="form-group">
+        <label class="form-label" for="promoteClassTarget">Target Class / Section</label>
+        <select class="form-input" id="promoteClassTarget"></select>
+      </div>
+      <div class="edit-modal-actions">
+        <button class="btn btn-primary" onclick="savePromoteClass()" style="background:var(--primary); box-shadow:none;"><i class="fas fa-check"></i> Promote Class</button>
+        <button class="btn btn-ghost" onclick="closePromoteClassModal()">Cancel</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ======================== VIEW ABSENTEE MODAL ======================== -->
   <div class="edit-modal" id="absenteeModal">
     <div class="edit-modal-card" style="max-width:480px;">
@@ -5491,6 +5511,7 @@
             <h2 style="margin:0; font-size: 1.1rem;">${escapeHtml(classDisplayName(cls))}</h2>
             <input type="text" class="form-input" id="editClassSectionInput" value="${escapeHtml(cls.section || '')}" placeholder="Section (e.g. A)" style="max-width:180px;padding:6px 12px;font-size:0.85rem;">
             <button class="btn btn-primary btn-sm" onclick="saveClassEdit(${cls.id})"><i class="fas fa-check"></i> Save</button>
+            <button class="btn btn-secondary btn-sm" onclick="openPromoteClassModal(${cls.id})"><i class="fas fa-arrow-up-right-from-square"></i> Promote Class</button>
             <button class="btn btn-danger btn-sm" onclick="deleteClassFromDashboard(${cls.id})"><i class="fas fa-trash-alt"></i> Delete Class</button>
           </div>
 
@@ -5588,6 +5609,66 @@
         closeClassIsolation();
         await refreshDashboardAfterSave();
         showToast(`Class deleted. ${studentCount} student${studentCount === 1 ? '' : 's'} moved to Unassigned.`, 'success');
+      } catch (err) {
+        showToast(`❌ ${err.message}`, 'error');
+      }
+    }
+
+    function openPromoteClassModal(classId) {
+      const cls = window.appData.classes.find(c => Number(c.id) === Number(classId));
+      if (!cls) return;
+      const studentCount = window.appData.students.filter(s => Number(s.class_id) === Number(cls.id)).length;
+      if (studentCount === 0) {
+        showToast('No students in this class to promote', 'warning');
+        return;
+      }
+      document.getElementById('promoteClassId').value = cls.id;
+      document.getElementById('promoteClassSummary').textContent = `Move ${studentCount} student${studentCount === 1 ? '' : 's'} from ${classDisplayName(cls)} to the selected class.`;
+      const sel = document.getElementById('promoteClassTarget');
+      sel.innerHTML = (window.appData.classes || [])
+        .filter(c => Number(c.id) !== Number(cls.id))
+        .map(c => `<option value="${c.id}">${escapeHtml(classDisplayName(c))}</option>`)
+        .join('');
+      document.getElementById('promoteClassModal').classList.add('open');
+    }
+
+    function closePromoteClassModal() {
+      document.getElementById('promoteClassModal').classList.remove('open');
+    }
+
+    async function savePromoteClass() {
+      const sourceId = parseInt(document.getElementById('promoteClassId').value, 10);
+      const targetId = parseInt(document.getElementById('promoteClassTarget').value, 10);
+      if (!sourceId || !targetId) {
+        showToast('⚠️ Please choose a target class', 'warning');
+        return;
+      }
+      const source = window.appData.classes.find(c => Number(c.id) === Number(sourceId));
+      const target = window.appData.classes.find(c => Number(c.id) === Number(targetId));
+      if (!source || !target) return;
+      const studentCount = window.appData.students.filter(s => Number(s.class_id) === Number(sourceId)).length;
+      const confirmed = await showConfirmModal({
+        icon: '⬆️',
+        iconBg: 'rgba(79,70,229,0.12)',
+        title: 'Promote whole class?',
+        message: `Move ${studentCount} student${studentCount === 1 ? '' : 's'} from ${classDisplayName(source)} to ${classDisplayName(target)}?`,
+        confirmText: 'Promote Class',
+        confirmClass: 'primary',
+        cancelText: 'Cancel'
+      });
+      if (!confirmed) return;
+      try {
+        const res = await apiFetch(`/api/classes/${sourceId}/promote`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ target_class_id: targetId })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'Failed to promote class');
+        closePromoteClassModal();
+        await refreshDashboardAfterSave();
+        openClassIsolation(sourceId);
+        showToast(`✅ ${data.moved_count || studentCount} student${(data.moved_count || studentCount) === 1 ? '' : 's'} promoted to ${classDisplayName(target)}`, 'success');
       } catch (err) {
         showToast(`❌ ${err.message}`, 'error');
       }

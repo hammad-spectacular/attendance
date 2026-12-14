@@ -494,20 +494,26 @@ function createTt2Router(options = {}) {
 
       // Load slots used by saved timetables of OTHER classes in the same tenant.
       // Regenerating this class must not count its own old slots as busy.
+      // busySlots are stored as { day: dayName, period: teachingNumber } so
+      // buildSolverInput can map them onto THIS timetable's period columns.
       const busySlots = new Map()
       const allDocs = await store.list(tenantId)
-      const currentClassIds = new Set(config.classes.map(c => c.id))
       for (const other of allDocs) {
-        if (other.id === doc.id) continue
+        if (String(other.id) === String(doc.id)) continue
+        const otherConfig = normaliseConfig(other.config)
+        const otherPeriods = buildPeriods(otherConfig).periods
         const grids = other.grids || {}
         for (const grid of Object.values(grids)) {
           for (const cell of Object.values(grid || {})) {
             if (!cell.teacherId || !cell.subjectId) continue
-            // Only count slots for classes in this config's class list
-            if (!currentClassIds.has(cell.classId)) continue
-            let set = busySlots.get(cell.teacherId)
-            if (!set) { set = new Set(); busySlots.set(cell.teacherId, set) }
-            set.add({ day: config.days[Number(cell.day)] || String(cell.day), period: Number(cell.period) })
+            const periodInfo = otherPeriods[Number(cell.period)]
+            const teachingNumber = cell.teachingNumber || (periodInfo && periodInfo.teachingNumber)
+            if (!teachingNumber) continue
+            const dayName = otherConfig.days[Number(cell.day)] || String(cell.day)
+            const teacherKey = String(cell.teacherId)
+            let set = busySlots.get(teacherKey)
+            if (!set) { set = new Set(); busySlots.set(teacherKey, set) }
+            set.add({ day: dayName, period: Number(teachingNumber) })
           }
         }
       }

@@ -414,6 +414,22 @@ function buildSolverInput(rawConfig, opts = {}) {
   // treated as busy in those slots so they are never double-booked across classes.
   const busySlots = opts.busySlots || new Map()
 
+  const dayIndexOf = (value) => {
+    if (typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < config.days.length) return value
+    const raw = String(value ?? '').trim().toLowerCase()
+    if (!raw) return -1
+    const byName = config.days.findIndex(d => String(d).toLowerCase() === raw)
+    if (byName >= 0) return byName
+    const asNum = Number(raw)
+    return Number.isInteger(asNum) && asNum >= 0 && asNum < config.days.length ? asNum : -1
+  }
+
+  const slotKeyFor = (dayValue, teachingNumber) => {
+    const day = dayIndexOf(dayValue)
+    const period = teachingIndex[String(teachingNumber)]
+    return day >= 0 && period !== undefined ? `${day}|${period}` : null
+  }
+
   const solverInput = {
     days: config.days.slice(),
     periods: periods.map(p => ({ label: p.label, kind: p.kind })),
@@ -425,15 +441,15 @@ function buildSolverInput(rawConfig, opts = {}) {
     })),
     teachers: config.teachers.map(t => {
       const busy = busySlots.get(t.id) || new Set()
-      const existing = new Set()
-      t.unavailableSlots
-        .filter(s => teachingIndex[String(s.period)] !== undefined)
-        .forEach(s => existing.add(s.day + '|' + s.period))
-      const merged = [...existing]
-      busy.forEach(s => {
-        const key = s.day + '|' + s.period
-        if (!existing.has(key)) merged.push(s.day + '|' + s.period)
-      })
+      const merged = new Set()
+      for (const s of t.unavailableSlots) {
+        const key = slotKeyFor(s.day, s.period)
+        if (key) merged.add(key)
+      }
+      for (const s of busy) {
+        const key = slotKeyFor(s.day, s.period)
+        if (key) merged.add(key)
+      }
       return {
         id: t.id,
         name: t.name,
@@ -441,9 +457,9 @@ function buildSolverInput(rawConfig, opts = {}) {
         maxPerDay: t.maxPerDay,
         maxPerWeek: t.maxPerWeek,
         // The solver wants a day/period pair; period is a COLUMN INDEX.
-        unavailableSlots: merged.map(key => {
+        unavailableSlots: [...merged].map(key => {
           const [day, period] = key.split('|')
-          return { day, period: Number(period) }
+          return { day: config.days[Number(day)] ?? Number(day), period: Number(period) }
         })
       }
     }),

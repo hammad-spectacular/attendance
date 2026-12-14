@@ -3539,6 +3539,67 @@ app.post('/api/classes/:id/assign-teacher', requireAuth(['admin', 'super_admin']
   }
 })
 
+app.post('/api/classes/:id/promote', requireAuth(['admin', 'super_admin']), async (req, res) => {
+  try {
+    const tenant_id = req.user.tenant_id
+    const sourceClassId = parseInt(req.params.id, 10)
+    const targetClassId = parseInt((req.body && (req.body.target_class_id ?? req.body.targetClassId)) ?? '', 10)
+
+    if (!sourceClassId || !targetClassId) {
+      return res.status(400).json({ error: 'Source and target class are required' })
+    }
+    if (sourceClassId === targetClassId) {
+      return res.status(400).json({ error: 'Choose a different target class' })
+    }
+
+    const client = await pool.connect()
+    let studentIds = []
+    try {
+      await client.query('BEGIN')
+      const lockIds = [sourceClassId, targetClassId].sort((a, b) => a - b)
+      const classCheck = await client.query(
+        'SELECT id FROM classes WHERE id = ANY($1::int[]) AND tenant_id = $2 ORDER BY id FOR UPDATE',
+        [lockIds, tenant_id]
+      )
+      const found = new Set(classCheck.rows.map(r => r.id))
+      if (!found.has(sourceClassId)) {
+        await client.query('ROLLBACK')
+        return res.status(404).json({ error: 'Source class not found' })
+      }
+      if (!found.has(targetClassId)) {
+        await client.query('ROLLBACK')
+        return res.status(404).json({ error: 'Target class not found' })
+      }
+
+      const moved = await client.query(
+        'UPDATE students SET class_id = $1 WHERE class_id = $2 AND tenant_id = $3 RETURNING id',
+        [targetClassId, sourceClassId, tenant_id]
+      )
+      studentIds = moved.rows.map(r => r.id)
+      await client.query('COMMIT')
+    } catch (err) {
+      try { await client.query('ROLLBACK') } catch (_) { /* ignore */ }
+      throw err
+    } finally {
+      client.release()
+    }
+
+    for (const studentId of studentIds) {
+      await handleStudentClassChangeFee(tenant_id, studentId)
+    }
+
+    res.json({
+      success: true,
+      moved_count: studentIds.length,
+      from_class_id: sourceClassId,
+      to_class_id: targetClassId
+    })
+  } catch (err) {
+    console.error('Error promoting class:', err)
+    res.status(500).json({ error: 'Failed to promote class: ' + err.message })
+  }
+})
+
 // Update a class (name and optional section).
 app.put('/api/classes/:id', requireAuth(['admin', 'super_admin']), async (req, res) => {
   try {
