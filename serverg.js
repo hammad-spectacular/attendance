@@ -526,11 +526,11 @@ app.get('/api/features', requireAuth(['admin', 'super_admin', 'coordinator', 'te
   }
 })
 
-app.use('/api/tt2/meta', tt2Auth)
-app.use('/api/tt2', tt2FeatureCheck, createTt2Router({
+app.use('/api/tt2', createTt2Router({
   store: tt2Store,
   pool,
-  auth: tt2Auth
+  auth: tt2Auth,
+  guards: [tt2FeatureCheck]
 }))
 app.use('/api/finance', createFinanceRouter({ pool, requireAuth }))
 app.use('/api/fees', createFeeRouter({ pool, requireAuth }))

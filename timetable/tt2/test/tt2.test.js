@@ -35,6 +35,7 @@ const {
 } = require('../model')
 const { validateTimetable } = require('../../validator')
 const { createTt2Router } = require('../routes')
+const { createTt2FeatureCheck } = require('../feature-check')
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -853,6 +854,38 @@ test('api: /meta describes the wizard', async () => {
   assert.equal(res.status, 200)
   assert.ok(data.steps.length >= 9)
   assert.equal(data.devAuth, true)
+})
+
+test('api: timetable feature check runs after authentication', async () => {
+  const guardedApp = express()
+  const auth = (req, res, next) => {
+    req.user = { tenant_id: 'tenant-1' }
+    next()
+  }
+  const checkedTenants = []
+  const featureCheck = createTt2FeatureCheck({
+    query: async (_query, params) => {
+      checkedTenants.push(params[0])
+      return { rows: [{ enabled: true }] }
+    }
+  })
+  guardedApp.use('/api/tt2', createTt2Router({
+    store: createFileStore({ persistPath: null }),
+    auth,
+    guards: [featureCheck]
+  }))
+
+  const guardedServer = guardedApp.listen(0)
+  await new Promise(resolve => guardedServer.once('listening', resolve))
+  try {
+    const res = await fetch(`http://127.0.0.1:${guardedServer.address().port}/api/tt2/timetables`)
+    const data = await res.json()
+    assert.equal(res.status, 200)
+    assert.deepEqual(data.timetables, [])
+    assert.deepEqual(checkedTenants, ['tenant-1'])
+  } finally {
+    await new Promise(resolve => guardedServer.close(resolve))
+  }
 })
 
 test('api: /check reports the outstanding questions', async () => {
