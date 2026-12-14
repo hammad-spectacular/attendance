@@ -54,6 +54,8 @@
   async function api(path, options) {
     const settings = options || {}
     const headers = new Headers(settings.headers || {})
+    const token = localStorage.getItem('auth_token')
+    if (token && !headers.has('Authorization')) headers.set('Authorization', 'Bearer ' + token)
     if (settings.body != null && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
     const response = await fetch('/api/finance' + path, {
       ...settings,
