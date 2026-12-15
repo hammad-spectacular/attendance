@@ -91,15 +91,14 @@ const state = {
 }
 
 let checkTimer = null
+let sessionKeepAliveStarted = false
 
 /* ------------------------------------------------------------------ api -- */
 
 async function api(path, options = {}) {
-  const token = localStorage.getItem('auth_token')
-  const res = await fetch(`/api/tt2${path}`, {
+  const res = await apiFetch(`/api/tt2${path}`, {
     method: options.method || 'GET',
     headers: {
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(options.body ? { 'Content-Type': 'application/json' } : {}),
       ...(options.headers || {})
     },
@@ -123,10 +122,7 @@ async function api(path, options = {}) {
 }
 
 async function downloadCsv() {
-  const token = localStorage.getItem('auth_token')
-  const response = await fetch(`/api/tt2/timetables/${state.docId}/export.csv`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {}
-  })
+  const response = await apiFetch(`/api/tt2/timetables/${state.docId}/export.csv`)
   if (!response.ok) {
     let data = null
     try { data = await response.json() } catch (_) {}
@@ -3016,6 +3012,10 @@ async function boot() {
   const retryButton = document.getElementById('btn-retry')
   if (retryButton) retryButton.disabled = true
   try {
+    if (!sessionKeepAliveStarted) {
+      startSessionKeepAlive()
+      sessionKeepAliveStarted = true
+    }
     const meta = await api('/meta')
     state.meta = meta
     state.stepIds = meta.steps.map(s => s.id)
