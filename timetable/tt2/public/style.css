@@ -763,3 +763,40 @@ table.grid tbody th .d { display: block; font-size: 11px; color: var(--muted); f
 }
 
 
+
+/* Whole-school overview strip & lock/version controls */
+.tt-overview-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.tt-ov-item {
+  background: var(--surface, #fff);
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: 12px;
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.tt-ov-label { font-size: 11px; color: var(--muted, #64748b); font-weight: 500; }
+.tt-ov-val { font-size: 18px; font-weight: 600; color: var(--ink, #111); }
+.cell { position: relative; }
+.cell-lock-btn {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  border: none;
+  background: rgba(17, 17, 17, 0.08);
+  border-radius: 999px;
+  width: 22px;
+  height: 22px;
+  font-size: 11px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.cell-lock-btn:hover { background: rgba(17, 17, 17, 0.18); }
+.master-table th, .master-table td { font-size: 12px; padding: 6px 8px; min-width: 110px; }

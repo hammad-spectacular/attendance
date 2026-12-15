@@ -1,26 +1,9 @@
 'use strict'
 
 /**
- * tt2 — data access.
- *
- * A timetable document holds everything needed to render, edit and re-generate
- * one timetable:
- *
- *   {
- *     id, tenantId, name, createdAt, updatedAt, generatedAt,
- *     config: { ...the wizard answers... },
- *     grids:  { [classId]: { [cellKey]: cell } },
- *     report: { ok, stats, violations, softPenalties, diagnostics }
- *   }
- *
- * The driver is a JSON file so the standalone dev server survives a restart.
- * The interface is deliberately narrow so the routes never touch storage
- * details and a Postgres driver can be dropped in later without touching a
- * single route.
- *
- * TENANT FIRST — every method takes the tenant id first and can only ever see
- * that tenant's documents. Isolation is enforced by the store signature, not
- * by each caller remembering to add a WHERE clause.
+ * tt2 — data access (file / memory store).
+ * Supports draft/approved/published status, version history snapshots, and restoration.
+ * TENANT FIRST — every method takes tenantId first.
  */
 
 const fs = require('fs')
@@ -32,17 +15,16 @@ function clone(value) {
 
 let counter = 0
 
-function newId() {
+function newId(prefix = 'tt') {
   counter += 1
-  return `tt_${Date.now().toString(36)}_${counter.toString(36)}${Math.random().toString(36).slice(2, 6)}`
+  return `${prefix}_${Date.now().toString(36)}_${counter.toString(36)}${Math.random().toString(36).slice(2, 6)}`
 }
 
 /**
- * @param {{ persistPath?: string }} [opts] when set, documents survive restarts
+ * @param {{ persistPath?: string }} [opts]
  */
 function createFileStore(opts = {}) {
   const persistPath = opts.persistPath || null
-  /** @type {Map<string, any>} id -> document */
   const docs = new Map()
 
   if (persistPath && fs.existsSync(persistPath)) {
@@ -65,7 +47,6 @@ function createFileStore(opts = {}) {
       fs.writeFileSync(tmp, payload, 'utf8')
       fs.renameSync(tmp, persistPath)
     } catch (err) {
-      // Never let a dev convenience break a request.
       console.warn(`[tt2 store] persist failed: ${err.message}`)
     }
   }
@@ -79,8 +60,12 @@ function createFileStore(opts = {}) {
       classCount: doc.config ? doc.config.classes.length : 0,
       teacherCount: doc.config ? doc.config.teachers.length : 0,
       subjectCount: doc.config ? doc.config.subjects.length : 0,
+      status: doc.status || 'draft',
       generated: !!doc.generatedAt,
       generatedAt: doc.generatedAt || null,
+      approvedAt: doc.approvedAt || null,
+      publishedAt: doc.publishedAt || null,
+      versionCount: Array.isArray(doc.versions) ? doc.versions.length : 0,
       updatedAt: doc.updatedAt || null
     }
   }
@@ -110,19 +95,21 @@ function createFileStore(opts = {}) {
       return !!owned(tenantId, id)
     },
 
-    /**
-     * @param {{tenantId: string, name?: string, config: object}} input
-     */
     create(input) {
       const now = new Date().toISOString()
       const doc = {
-        id: newId(),
+        id: newId('tt'),
         tenantId: String(input.tenantId),
         name: (input.name && String(input.name).trim()) ||
           (input.config && input.config.schoolName) || 'Untitled timetable',
         config: clone(input.config) || null,
         grids: clone(input.grids) || {},
         report: clone(input.report) || null,
+        status: 'draft',
+        versions: [],
+        publishedSnapshot: null,
+        approvedAt: null,
+        publishedAt: null,
         generatedAt: null,
         createdAt: now,
         updatedAt: now
@@ -132,15 +119,31 @@ function createFileStore(opts = {}) {
       return clone(doc)
     },
 
-    /** Shallow merge: only the keys present in `patch` are replaced. */
     update(tenantId, id, patch) {
       const doc = owned(tenantId, id)
       if (!doc) return null
+      if (!Array.isArray(doc.versions)) doc.versions = []
       if (patch.config !== undefined) doc.config = clone(patch.config)
       if (patch.grids !== undefined) doc.grids = clone(patch.grids)
       if (patch.report !== undefined) doc.report = clone(patch.report)
       if (patch.name !== undefined) doc.name = String(patch.name)
       if (patch.generatedAt !== undefined) doc.generatedAt = patch.generatedAt
+      if (patch.status !== undefined) doc.status = patch.status
+      if (patch.approvedAt !== undefined) doc.approvedAt = patch.approvedAt
+      if (patch.publishedAt !== undefined) doc.publishedAt = patch.publishedAt
+      if (patch.publishedSnapshot !== undefined) doc.publishedSnapshot = clone(patch.publishedSnapshot)
+      if (patch.snapshotLabel) {
+        doc.versions.unshift({
+          id: newId('ver'),
+          label: String(patch.snapshotLabel),
+          status: doc.status || 'draft',
+          createdAt: new Date().toISOString(),
+          createdBy: patch.actor || 'admin',
+          grids: clone(doc.grids),
+          report: clone(doc.report)
+        })
+        if (doc.versions.length > 25) doc.versions.length = 25
+      }
       doc.updatedAt = new Date().toISOString()
       persist()
       return clone(doc)

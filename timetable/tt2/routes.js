@@ -148,6 +148,33 @@ function pickTeacher(config, subjectId, classId, day, column, grids, ignoreKey) 
 // Document shaping
 // ---------------------------------------------------------------------------
 
+/** Enrich raw solver diagnostics with structured conflict details & suggested actions. */
+function enrichDiagnostics(config, rawDiagnostics) {
+  const list = Array.isArray(rawDiagnostics) ? rawDiagnostics : []
+  return list.map(d => {
+    const cls = d.classId ? config.classes.find(c => String(c.id) === String(d.classId)) : null
+    const sub = d.subjectId ? config.subjects.find(s => String(s.id) === String(d.subjectId)) : null
+    const tch = d.teacherId ? config.teachers.find(t => String(t.id) === String(d.teacherId)) : null
+    let suggestedAction = d.suggestedAction || 'Review teacher assignments, availability, or weekly period counts.'
+    if (d.code === 'D_NO_TEACHER') suggestedAction = 'Assign at least one qualified teacher to this subject.'
+    else if (d.code === 'D_TEACHER_OVERLOAD' || d.code === 'D_POOL_OVERLOAD') suggestedAction = 'Increase teacher weekly capacity or assign an additional teacher.'
+    else if (d.code === 'D_CLASS_OVERFLOW') suggestedAction = 'Reduce total weekly subject periods or add periods per day.'
+    else if (String(d.code || '').startsWith('D_LOCK')) suggestedAction = 'Unlock or move the conflicting pinned lesson.'
+    return {
+      code: d.code || 'CONFLICT',
+      message: d.message || 'Could not schedule requirement.',
+      affectedClass: cls ? cls.name : (d.className || d.classId || null),
+      affectedSection: cls && cls.section ? cls.section : null,
+      subject: sub ? sub.name : (d.subjectName || d.subjectId || null),
+      teacher: tch ? tch.name : (d.teacherName || d.teacherId || null),
+      day: d.day !== undefined ? d.day : null,
+      period: d.period !== undefined ? d.period : null,
+      reason: d.message || 'Constraint conflict',
+      suggestedAction
+    }
+  })
+}
+
 /** Everything the client needs to render one timetable document. */
 function describeDocument(doc) {
   const config = normaliseConfig(doc.config)
@@ -160,15 +187,50 @@ function describeDocument(doc) {
   const entries = gridToEntries(doc.grids)
   const validation = validateTimetable(solverInput, entries)
 
+  const sectionsSet = new Set(config.classes.map(c => c.section).filter(Boolean))
+  const scheduledPeriods = validation.totals ? validation.totals.scheduled : entries.length
+  const requiredPeriods = validation.totals ? validation.totals.required : 0
+  const unscheduledPeriods = Math.max(0, requiredPeriods - scheduledPeriods)
+
+  const versions = Array.isArray(doc.versions)
+    ? doc.versions.map(v => ({
+        id: v.id,
+        label: v.label,
+        status: v.status || 'draft',
+        createdAt: v.createdAt,
+        createdBy: v.createdBy || 'admin'
+      }))
+    : []
+
   return {
     id: doc.id,
     name: doc.name,
+    status: doc.status || 'draft',
+    approvedAt: doc.approvedAt || null,
+    publishedAt: doc.publishedAt || null,
+    hasPublishedSnapshot: !!doc.publishedSnapshot,
+    versions,
     config,
     grids: doc.grids || {},
     report: doc.report || null,
     periods,
     dayPeriods,
     days: config.days,
+    overview: {
+      totalClasses: config.classes.length,
+      totalSections: sectionsSet.size || config.classes.length,
+      totalTeachers: config.teachers.length,
+      totalScheduledPeriods: scheduledPeriods,
+      totalRequiredPeriods: requiredPeriods,
+      unscheduledPeriods,
+      hardViolations: validation.hard.length,
+      softPenalties: validation.soft.length,
+      generationStatus: !doc.generatedAt
+        ? 'Not generated'
+        : validation.ok && unscheduledPeriods === 0
+          ? 'Valid'
+          : 'Needs attention'
+    },
     validation: {
       ok: validation.ok,
       hard: validation.hard,
@@ -537,20 +599,270 @@ function createTt2Router(options = {}) {
       stats: result.stats,
       violations: result.violations || [],
       softPenalties: result.softPenalties || [],
-      diagnostics: result.diagnostics || [],
+      diagnostics: enrichDiagnostics(config, result.diagnostics),
       score: result.score
     }
 
     const updated = await store.update(tenantId, req.params.id, {
       grids: merged,
       report,
-      generatedAt: new Date().toISOString()
+      status: 'draft',
+      generatedAt: new Date().toISOString(),
+      snapshotLabel: 'Generated whole-school timetable',
+      actor: (req.user && req.user.login_id) || 'admin'
     })
 
     res.json({ ok: true, timetable: describeDocument(updated), report })
     } catch (err) {
       console.error('[tt2] POST /timetables/:id/generate error:', err)
       res.status(500).json({ error: 'Could not generate timetable. Please try again.' })
+    }
+  })
+
+  // -- partial regeneration (selected classes only, keeping other classes + locks) --
+
+  router.post('/timetables/:id/regenerate-classes', async (req, res) => {
+    try {
+      const tenantId = tenantOf(req, devAuth)
+      const doc = await store.get(tenantId, req.params.id)
+      if (!doc) return res.status(404).json({ error: 'Timetable not found.' })
+
+      const body = req.body || {}
+      const selected = new Set(asArray(body.classIds).map(String))
+      if (selected.size === 0) {
+        return res.status(400).json({ error: 'Select at least one class to regenerate.' })
+      }
+
+      const config = normaliseConfig(doc.config)
+      const check = validateConfig(config)
+      if (!check.canGenerate) {
+        return res.status(400).json({ error: 'The timetable is not ready to generate yet.', errors: check.errors })
+      }
+
+      // Lock all existing cells in non-selected classes AND locked cells in selected classes
+      const pinnedGrids = {}
+      const manualCells = {}
+      for (const [cid, grid] of Object.entries(doc.grids || {})) {
+        const keepAll = !selected.has(String(cid))
+        const nextGrid = {}
+        for (const [k, cell] of Object.entries(grid || {})) {
+          if (keepAll || cell.locked) {
+            nextGrid[k] = { ...cell, locked: true }
+            manualCells[k] = keepAll ? cell : { ...cell, locked: true }
+          }
+        }
+        pinnedGrids[cid] = nextGrid
+      }
+
+      const locks = collectLocks(pinnedGrids)
+      const solverInput = buildSolverInput(config, { locks })
+      const result = generateTimetable(solverInput, DEFAULT_GENERATE_OPTIONS)
+
+      // Restore original lock flags for non-selected classes so they don't all stay locked forever
+      const merged = buildGrids(config, result.entries, {})
+      for (const [cid, grid] of Object.entries(doc.grids || {})) {
+        if (!selected.has(String(cid)) && grid) {
+          merged[cid] = { ...grid }
+        } else if (merged[cid]) {
+          for (const [k, cell] of Object.entries(grid || {})) {
+            if (cell.locked) merged[cid][k] = { ...cell }
+          }
+        }
+      }
+
+      const fullValidation = validateTimetable(buildSolverInput(config), gridToEntries(merged))
+      const report = {
+        ok: result.ok && fullValidation.ok,
+        stats: result.stats,
+        violations: fullValidation.hard || [],
+        softPenalties: fullValidation.soft || [],
+        diagnostics: enrichDiagnostics(config, result.diagnostics),
+        score: fullValidation.score
+      }
+
+      const updated = await store.update(tenantId, req.params.id, {
+        grids: merged,
+        report,
+        status: 'draft',
+        generatedAt: new Date().toISOString(),
+        snapshotLabel: `Regenerated ${selected.size} class(es)`,
+        actor: (req.user && req.user.login_id) || 'admin'
+      })
+
+      res.json({ ok: true, timetable: describeDocument(updated), report })
+    } catch (err) {
+      console.error('[tt2] POST /timetables/:id/regenerate-classes error:', err)
+      res.status(500).json({ error: 'Could not regenerate selected classes.' })
+    }
+  })
+
+  // -- toggle lock on an existing cell -------------------------------------
+
+  router.post('/timetables/:id/cell/lock', async (req, res) => {
+    try {
+      const tenantId = tenantOf(req, devAuth)
+      const doc = await store.get(tenantId, req.params.id)
+      if (!doc) return res.status(404).json({ error: 'Timetable not found.' })
+
+      const body = req.body || {}
+      const classId = String(body.classId || '')
+      const day = Number(body.day)
+      const column = Number(body.period)
+      const key = cellKey(classId, day, column)
+
+      const grids = { ...(doc.grids || {}) }
+      const grid = { ...(grids[classId] || {}) }
+      if (!grid[key]) {
+        return res.status(404).json({ error: 'No lesson found in that slot.' })
+      }
+      const nextLocked = body.locked !== undefined ? Boolean(body.locked) : !grid[key].locked
+      grid[key] = { ...grid[key], locked: nextLocked }
+      grids[classId] = grid
+
+      const updated = await store.update(tenantId, req.params.id, { grids, status: 'draft' })
+      res.json({ ok: true, locked: nextLocked, timetable: describeDocument(updated) })
+    } catch (err) {
+      console.error('[tt2] POST /timetables/:id/cell/lock error:', err)
+      res.status(500).json({ error: 'Could not update lock state.' })
+    }
+  })
+
+  // -- versioning, approval & publishing -----------------------------------
+
+  function canApproveOrPublish(req) {
+    if (devAuth) return true
+    const role = req.user && req.user.role
+    return role === 'admin' || role === 'super_admin'
+  }
+
+  router.post('/timetables/:id/approve', async (req, res) => {
+    try {
+      if (!canApproveOrPublish(req)) {
+        return res.status(403).json({ error: 'Only an administrator can approve timetables.' })
+      }
+      const tenantId = tenantOf(req, devAuth)
+      const doc = await store.get(tenantId, req.params.id)
+      if (!doc) return res.status(404).json({ error: 'Timetable not found.' })
+
+      const described = describeDocument(doc)
+      if (!described.validation.ok || described.overview.unscheduledPeriods > 0) {
+        return res.status(409).json({
+          error: 'Cannot approve an incomplete timetable or one with hard constraint violations.',
+          validation: described.validation
+        })
+      }
+
+      const updated = await store.update(tenantId, req.params.id, {
+        status: 'approved',
+        approvedAt: new Date().toISOString(),
+        snapshotLabel: 'Approved timetable',
+        actor: (req.user && req.user.login_id) || 'admin'
+      })
+      res.json({ ok: true, timetable: describeDocument(updated) })
+    } catch (err) {
+      console.error('[tt2] POST /timetables/:id/approve error:', err)
+      res.status(500).json({ error: 'Could not approve timetable.' })
+    }
+  })
+
+  router.post('/timetables/:id/publish', async (req, res) => {
+    try {
+      if (!canApproveOrPublish(req)) {
+        return res.status(403).json({ error: 'Only an administrator can publish timetables.' })
+      }
+      const tenantId = tenantOf(req, devAuth)
+      const doc = await store.get(tenantId, req.params.id)
+      if (!doc) return res.status(404).json({ error: 'Timetable not found.' })
+
+      const described = describeDocument(doc)
+      if (!described.validation.ok || described.overview.unscheduledPeriods > 0) {
+        return res.status(409).json({
+          error: 'Cannot publish an incomplete timetable or one with hard constraint violations.',
+          validation: described.validation
+        })
+      }
+
+      const now = new Date().toISOString()
+      const publishedSnapshot = {
+        publishedAt: now,
+        config: described.config,
+        grids: doc.grids || {},
+        periods: described.periods,
+        days: described.days
+      }
+      const updated = await store.update(tenantId, req.params.id, {
+        status: 'published',
+        approvedAt: doc.approvedAt || now,
+        publishedAt: now,
+        publishedSnapshot,
+        snapshotLabel: 'Published timetable',
+        actor: (req.user && req.user.login_id) || 'admin'
+      })
+      res.json({ ok: true, timetable: describeDocument(updated) })
+    } catch (err) {
+      console.error('[tt2] POST /timetables/:id/publish error:', err)
+      res.status(500).json({ error: 'Could not publish timetable.' })
+    }
+  })
+
+  router.get('/timetables/:id/versions', async (req, res) => {
+    try {
+      const tenantId = tenantOf(req, devAuth)
+      const doc = await store.get(tenantId, req.params.id)
+      if (!doc) return res.status(404).json({ error: 'Timetable not found.' })
+      const described = describeDocument(doc)
+      res.json({ ok: true, versions: described.versions })
+    } catch (err) {
+      res.status(500).json({ error: 'Could not load version history.' })
+    }
+  })
+
+  router.post('/timetables/:id/versions/:versionId/restore', async (req, res) => {
+    try {
+      const tenantId = tenantOf(req, devAuth)
+      const doc = await store.get(tenantId, req.params.id)
+      if (!doc) return res.status(404).json({ error: 'Timetable not found.' })
+
+      const ver = (doc.versions || []).find(v => String(v.id) === String(req.params.versionId))
+      if (!ver) return res.status(404).json({ error: 'Version not found.' })
+
+      const updated = await store.update(tenantId, req.params.id, {
+        grids: ver.grids || {},
+        report: ver.report || doc.report,
+        status: 'draft',
+        snapshotLabel: `Restored "${ver.label}"`,
+        actor: (req.user && req.user.login_id) || 'admin'
+      })
+      res.json({ ok: true, timetable: describeDocument(updated) })
+    } catch (err) {
+      console.error('[tt2] POST /versions/:versionId/restore error:', err)
+      res.status(500).json({ error: 'Could not restore version.' })
+    }
+  })
+
+  // Published-only read endpoint (never exposes unpublished drafts)
+  router.get('/published', async (req, res) => {
+    try {
+      const tenantId = tenantOf(req, devAuth)
+      const list = await store.list(tenantId)
+      const published = []
+      for (const item of list) {
+        const full = await store.get(tenantId, item.id)
+        if (full && full.publishedSnapshot) {
+          published.push({
+            id: full.id,
+            name: full.name,
+            publishedAt: full.publishedSnapshot.publishedAt,
+            config: full.publishedSnapshot.config,
+            grids: full.publishedSnapshot.grids,
+            periods: full.publishedSnapshot.periods,
+            days: full.publishedSnapshot.days
+          })
+        }
+      }
+      res.json({ ok: true, timetables: published })
+    } catch (err) {
+      res.status(500).json({ error: 'Could not load published timetables.' })
     }
   })
 
@@ -633,7 +945,7 @@ function createTt2Router(options = {}) {
     grid[key] = cell
     grids[classId] = grid
 
-    const updated = await store.update(tenantId, req.params.id, { grids })
+    const updated = await store.update(tenantId, req.params.id, { grids, status: 'draft' })
     res.json({ ok: true, cell, timetable: describeDocument(updated) })
     } catch (err) {
       console.error('[tt2] POST /timetables/:id/place error:', err)
@@ -660,7 +972,7 @@ function createTt2Router(options = {}) {
       delete grid[key]
       grids[classId] = grid
 
-      const updated = await store.update(tenantId, req.params.id, { grids })
+      const updated = await store.update(tenantId, req.params.id, { grids, status: 'draft' })
       res.json({ ok: true, timetable: describeDocument(updated) })
     } catch (err) {
       console.error('[tt2] DELETE /timetables/:id/cell error:', err)

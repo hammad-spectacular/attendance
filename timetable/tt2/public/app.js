@@ -77,6 +77,7 @@ const state = {
   view: 'classes',
   activeClassId: null,
   activeTeacherId: null,
+  activeDayIndex: 0,
   readiness: { errors: [], warnings: [], canGenerate: false },
   busy: false,
   existingClasses: [],
@@ -1148,12 +1149,33 @@ async function renderList() {
 function subjectById(id) { return state.doc.config.subjects.find(s => s.id === id) }
 function teacherById(id) { return state.doc.config.teachers.find(t => t.id === id) }
 
+function renderOverviewStrip(doc) {
+  const el = document.getElementById('tt-overview-strip')
+  if (!el || !doc) return
+  const ov = doc.overview || {}
+  const stLabel = (doc.status || 'draft').charAt(0).toUpperCase() + (doc.status || 'draft').slice(1)
+  el.innerHTML = `
+    <div class="tt-ov-item"><span class="tt-ov-label">Classes</span><span class="tt-ov-val">${ov.totalClasses ?? doc.config.classes.length}</span></div>
+    <div class="tt-ov-item"><span class="tt-ov-label">Sections</span><span class="tt-ov-val">${ov.totalSections ?? doc.config.classes.length}</span></div>
+    <div class="tt-ov-item"><span class="tt-ov-label">Teachers</span><span class="tt-ov-val">${ov.totalTeachers ?? doc.config.teachers.length}</span></div>
+    <div class="tt-ov-item"><span class="tt-ov-label">Scheduled</span><span class="tt-ov-val">${ov.totalScheduledPeriods ?? 0} / ${ov.totalRequiredPeriods ?? 0}</span></div>
+    <div class="tt-ov-item"><span class="tt-ov-label">Unscheduled</span><span class="tt-ov-val">${ov.unscheduledPeriods ?? 0}</span></div>
+    <div class="tt-ov-item"><span class="tt-ov-label">Hard violations</span><span class="tt-ov-val">${ov.hardViolations ?? 0}</span></div>
+    <div class="tt-ov-item"><span class="tt-ov-label">Status</span><span class="tt-ov-val">${esc(stLabel)}</span></div>`
+}
+
 function renderTable() {
   const doc = state.doc
   const cfg = doc.config
+  renderOverviewStrip(doc)
   document.getElementById('table-title').textContent = doc.name
   let activeLabel = ''
-  if (state.view === 'classes') {
+  if (state.view === 'master') {
+    activeLabel = `Whole-school Master (${cfg.classes.length} classes)`
+  } else if (state.view === 'daily') {
+    const dayName = cfg.days[state.activeDayIndex] || cfg.days[0] || 'Day'
+    activeLabel = `Daily Schedule: ${dayName}`
+  } else if (state.view === 'classes') {
     if (state.activeClassId === '__all__') {
       activeLabel = `All Classes (${cfg.classes.length})`
     } else {
@@ -1172,7 +1194,12 @@ function renderTable() {
 
   // entity picker
   const picker = document.getElementById('entity-picker')
-  if (state.view === 'classes') {
+  if (state.view === 'master') {
+    picker.innerHTML = `<span class="muted" style="font-size:12px;">Showing all ${cfg.classes.length} classes across ${cfg.days.length} days</span>`
+  } else if (state.view === 'daily') {
+    picker.innerHTML = cfg.days.map((d, idx) =>
+      `<button class="chip ${idx === state.activeDayIndex ? 'on' : ''}" data-act="pick-day" data-idx="${idx}">${esc(d)}</button>`).join('')
+  } else if (state.view === 'classes') {
     const allChip = `<button class="chip ${state.activeClassId === '__all__' ? 'on' : ''}" data-act="pick-class" data-id="__all__">All Classes (${cfg.classes.length})</button>`
     picker.innerHTML = allChip + cfg.classes.map(c => {
       const label = c.section ? `${esc(c.name)} (${esc(c.section)})` : esc(c.name)
@@ -1256,6 +1283,76 @@ function renderGrid() {
   const multiGrid = document.getElementById('multi-grid')
   const singleGrid = document.getElementById('grid')
   const headerBanner = document.getElementById('grid-header-banner')
+
+  if (state.view === 'master') {
+    if (headerBanner) headerBanner.hidden = true
+    if (multiGrid) multiGrid.hidden = true
+    if (singleGrid) {
+      singleGrid.hidden = false
+      const teachingPeriods = periods.filter(p => p.kind === 'teaching')
+      let head = '<thead><tr><th>Class / Section</th>'
+      for (let d = 0; d < cfg.days.length; d++) {
+        for (const p of teachingPeriods) {
+          head += `<th>${esc(cfg.days[d].slice(0, 3))} P${p.teachingNumber}</th>`
+        }
+      }
+      head += '</tr></thead>'
+      let body = '<tbody>'
+      for (const cls of cfg.classes) {
+        const clsLabel = cls.section ? `${cls.name} (${cls.section})` : cls.name
+        const grid = (doc.grids && doc.grids[cls.id]) || {}
+        body += `<tr><th>${esc(clsLabel)}</th>`
+        for (let d = 0; d < cfg.days.length; d++) {
+          for (const p of teachingPeriods) {
+            const cell = grid[`${cls.id}|${d}|${p.index}`]
+            if (!cell || !cell.subjectId) {
+              body += '<td class="muted" style="text-align:center;">—</td>'
+            } else {
+              const s = subjectById(cell.subjectId)
+              const t = cell.teacherId ? teacherById(cell.teacherId) : null
+              body += `<td><div class="cell ${cell.locked ? 'manual' : ''} readonly"><div class="subj">${esc(s ? s.name : cell.subjectId)}</div>${t ? `<div class="teach">${esc(t.name)}</div>` : ''}</div></td>`
+            }
+          }
+        }
+        body += '</tr>'
+      }
+      body += '</tbody>'
+      singleGrid.innerHTML = head + body
+    }
+    return
+  }
+
+  if (state.view === 'daily') {
+    if (headerBanner) headerBanner.hidden = true
+    if (multiGrid) multiGrid.hidden = true
+    if (singleGrid) {
+      singleGrid.hidden = false
+      const dayIdx = Math.max(0, Math.min(cfg.days.length - 1, state.activeDayIndex || 0))
+      let head = '<thead><tr><th>Class / Section</th>' + periods.map(p => {
+        const cls = p.kind === 'break' ? 'break-col' : ''
+        const label = p.kind === 'break' ? esc(p.label) : `P${p.teachingNumber}`
+        return `<th class="${cls}">${label}<span class="t">${esc(p.text)}</span></th>`
+      }).join('') + '</tr></thead>'
+      let body = '<tbody>'
+      for (const cls of cfg.classes) {
+        const clsLabel = cls.section ? `${cls.name} (${cls.section})` : cls.name
+        const grid = (doc.grids && doc.grids[cls.id]) || {}
+        body += `<tr><th>${esc(clsLabel)}</th>`
+        for (const p of periods) {
+          if (p.kind === 'break') {
+            body += `<td><div class="cell break">${esc(p.label)}</div></td>`
+            continue
+          }
+          const cell = grid[`${cls.id}|${dayIdx}|${p.index}`]
+          body += renderCell(cell, dayIdx, p, true, cls.id)
+        }
+        body += '</tr>'
+      }
+      body += '</tbody>'
+      singleGrid.innerHTML = head + body
+    }
+    return
+  }
 
   if (state.view === 'classes' && state.activeClassId === '__all__') {
     if (headerBanner) headerBanner.hidden = true
@@ -1452,10 +1549,14 @@ function renderCell(cell, day, period, editable, classId) {
   const teacher = cell.teacherId ? teacherById(cell.teacherId) : null
   const difficult = subject && subject.difficult === 'difficult'
   const second = cell.className ? cell.className : (teacher ? teacher.name : '')
-  return `<td><div class="cell ${cell.manual ? 'manual' : ''} ${difficult ? 'diff' : ''} ${editable ? '' : 'readonly'}"
+  const lockBtn = editable
+    ? `<button type="button" class="cell-lock-btn" data-act="toggle-lock" data-class="${esc(classId || cell.classId || '')}" data-day="${day}" data-period="${period.index}" title="${cell.locked ? 'Unlock period' : 'Lock period'}" aria-label="${cell.locked ? 'Unlock period' : 'Lock period'}">${cell.locked ? '🔒' : '🔓'}</button>`
+    : ''
+  return `<td><div class="cell ${cell.locked || cell.manual ? 'manual' : ''} ${difficult ? 'diff' : ''} ${editable ? '' : 'readonly'}"
       data-class-id="${esc(classId || cell.classId || '')}" data-cell-day="${day}" data-cell-period="${period.index}"
       data-subject-id="${esc(cell.subjectId)}" data-teacher-id="${esc(cell.teacherId || '')}"
       ${editable ? `data-act="edit-cell" data-class="${esc(classId || cell.classId || '')}" data-day="${day}" data-period="${period.index}"` : ''}>
+    ${lockBtn}
     <div class="subj">${esc(subject ? subject.name : cell.subjectId)}</div>
     ${second ? `<div class="teach">${esc(second)}</div>` : ''}
   </div></td>`
@@ -2750,6 +2851,26 @@ document.addEventListener('click', async e => {
     case 'view-switch':
       break
 
+    case 'pick-day':
+      state.activeDayIndex = Number(el.dataset.idx) || 0
+      renderTable()
+      return
+
+    case 'toggle-lock': {
+      const classId = el.dataset.class
+      const day = Number(el.dataset.day)
+      const period = Number(el.dataset.period)
+      api(`/timetables/${state.docId}/cell/lock`, {
+        method: 'POST',
+        body: { classId, day, period }
+      }).then(res => {
+        state.doc = res.timetable
+        renderTable()
+        toast(res.locked ? 'Period locked.' : 'Period unlocked.', 'good')
+      }).catch(err => toast(err.message, 'bad'))
+      return
+    }
+
     case 'pick-class':
       state.activeClassId = el.dataset.id
       renderTable()
@@ -2994,12 +3115,85 @@ document.getElementById('btn-cancel-to-table')?.addEventListener('click', return
 
 document.getElementById('btn-regenerate').addEventListener('click', doGenerate)
 
-document.getElementById('btn-export').addEventListener('click', async () => {
-  try { await downloadCsv() } catch (err) { toast(err.message, 'bad') }
+document.getElementById('btn-regen-selected')?.addEventListener('click', () => {
+  if (!state.doc || !state.doc.config) return
+  const classes = state.doc.config.classes || []
+  const bodyHtml = `
+    <p style="margin-bottom:12px;font-size:13px;color:var(--muted);">Select classes to regenerate. All other classes and locked periods stay unchanged.</p>
+    <div style="display:flex;flex-direction:column;gap:8px;max-height:260px;overflow-y:auto;margin-bottom:16px;">
+      ${classes.map(c => `<label style="display:flex;align-items:center;gap:8px;font-size:14px;"><input type="checkbox" class="regen-cls-cb" value="${esc(c.id)}"> ${esc(c.name)}${c.section ? ` (${esc(c.section)})` : ''}</label>`).join('')}
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;">
+      <button type="button" class="btn" id="regenCancelBtn">Cancel</button>
+      <button type="button" class="btn btn-primary" id="regenRunBtn">Regenerate selected</button>
+    </div>`
+  const back = showModal('Regenerate selected classes', bodyHtml)
+  back.querySelector('#regenCancelBtn').onclick = closeModal
+  back.querySelector('#regenRunBtn').onclick = async () => {
+    const classIds = [...back.querySelectorAll('.regen-cls-cb:checked')].map(cb => cb.value)
+    if (!classIds.length) { toast('Select at least one class.', 'bad'); return }
+    closeModal()
+    try {
+      const res = await api(`/timetables/${state.docId}/regenerate-classes`, { method: 'POST', body: { classIds } })
+      state.doc = res.timetable
+      renderTable()
+      toast('Selected classes regenerated.', 'good')
+    } catch (err) { toast(err.message, 'bad') }
+  }
 })
 
-document.getElementById('btn-save-table').addEventListener('click', () => {
-  toast('Everything is saved automatically.', 'good')
+document.getElementById('btn-versions')?.addEventListener('click', async () => {
+  if (!state.docId) return
+  try {
+    const res = await api(`/timetables/${state.docId}/versions`)
+    const versions = res.versions || []
+    const listHtml = versions.length
+      ? versions.map(v => `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px;border:1px solid var(--border);border-radius:10px;margin-bottom:8px;">
+            <div>
+              <div style="font-weight:600;font-size:13px;">${esc(v.label)}</div>
+              <div style="font-size:11px;color:var(--muted);">${esc(v.status)} · ${new Date(v.createdAt).toLocaleString()}</div>
+            </div>
+            <button type="button" class="btn btn-sm restore-ver-btn" data-vid="${esc(v.id)}">Restore</button>
+          </div>`).join('')
+      : '<p class="muted">No saved versions yet. Generate, approve, or publish to create a snapshot.</p>'
+    const back = showModal('Version history', `<div style="max-height:320px;overflow-y:auto;">${listHtml}</div>`)
+    back.querySelectorAll('.restore-ver-btn').forEach(btn => {
+      btn.onclick = async () => {
+        try {
+          const out = await api(`/timetables/${state.docId}/versions/${btn.dataset.vid}/restore`, { method: 'POST' })
+          state.doc = out.timetable
+          closeModal()
+          renderTable()
+          toast('Version restored as draft.', 'good')
+        } catch (err) { toast(err.message, 'bad') }
+      }
+    })
+  } catch (err) { toast(err.message, 'bad') }
+})
+
+document.getElementById('btn-approve')?.addEventListener('click', async () => {
+  if (!state.docId) return
+  try {
+    const res = await api(`/timetables/${state.docId}/approve`, { method: 'POST' })
+    state.doc = res.timetable
+    renderTable()
+    toast('Timetable approved.', 'good')
+  } catch (err) { toast(err.message, 'bad') }
+})
+
+document.getElementById('btn-publish')?.addEventListener('click', async () => {
+  if (!state.docId) return
+  try {
+    const res = await api(`/timetables/${state.docId}/publish`, { method: 'POST' })
+    state.doc = res.timetable
+    renderTable()
+    toast('Timetable published.', 'good')
+  } catch (err) { toast(err.message, 'bad') }
+})
+
+document.getElementById('btn-export').addEventListener('click', async () => {
+  try { await downloadCsv() } catch (err) { toast(err.message, 'bad') }
 })
 
 document.addEventListener('keydown', e => {

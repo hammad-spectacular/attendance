@@ -129,17 +129,24 @@
     <div class="topbar-right">
       <button class="btn theme-toggle" type="button" data-theme-toggle>Dark mode</button>
       <button class="btn" id="btn-back-to-wizard">Setup</button>
-      <button class="btn" id="btn-regenerate">Regenerate</button>
+      <button class="btn" id="btn-regenerate">Regenerate all</button>
+      <button class="btn" id="btn-regen-selected">Regenerate classes</button>
+      <button class="btn" id="btn-versions">Versions</button>
+      <button class="btn" id="btn-approve">Approve</button>
+      <button class="btn btn-primary" id="btn-publish">Publish</button>
       <button class="btn" id="btn-export">Export CSV</button>
-      <button class="btn btn-primary" id="btn-save-table">Save</button>
     </div>
   </header>
 
   <main class="wrap">
+    <div id="tt-overview-strip" class="tt-overview-strip"></div>
+
     <div class="table-toolbar">
       <div class="segmented" id="view-switch">
+        <button data-view="master">Master</button>
         <button data-view="classes" class="active">By class</button>
         <button data-view="teachers">By teacher</button>
+        <button data-view="daily">Daily view</button>
       </div>
       <div class="picker" id="entity-picker"></div>
       <div class="spacer"></div>

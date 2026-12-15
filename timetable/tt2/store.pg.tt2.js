@@ -2,26 +2,37 @@
 
 /**
  * PostgreSQL driver for tt2 — compatible with the file store interface.
- *
- * This adapter maps the file store methods (list, get, create, update, remove)
- * to PostgreSQL tables, keeping the tt2 routes unchanged.
+ * Persists versioning, approval, and publishing metadata inside report._meta
+ * so it works seamlessly with existing tt2_timetables tables.
  */
 
 function createPgTt2Store(pool) {
   if (!pool) throw new Error('createPgTt2Store requires a pg Pool')
 
-  async function summarise(doc) {
+  let counter = 0
+  function newVerId() {
+    counter += 1
+    return `ver_${Date.now().toString(36)}_${counter.toString(36)}`
+  }
+
+  function extractRow(row) {
+    const rawReport = row.report || null
+    const meta = (rawReport && rawReport._meta) || {}
     return {
-      id: doc.id,
-      name: doc.name,
-      schoolName: doc.config ? doc.config.schoolName : '',
-      branchName: doc.config ? doc.config.branchName : '',
-      classCount: doc.config ? doc.config.classes.length : 0,
-      teacherCount: doc.config ? doc.config.teachers.length : 0,
-      subjectCount: doc.config ? doc.config.subjects.length : 0,
-      generated: !!doc.generatedAt,
-      generatedAt: doc.generatedAt || null,
-      updatedAt: doc.updatedAt || null
+      id: row.id,
+      tenantId: row.tenant_id,
+      name: row.name,
+      config: row.config,
+      grids: row.grids,
+      report: rawReport,
+      status: meta.status || 'draft',
+      versions: Array.isArray(meta.versions) ? meta.versions : [],
+      publishedSnapshot: meta.publishedSnapshot || null,
+      approvedAt: meta.approvedAt || null,
+      publishedAt: meta.publishedAt || null,
+      generatedAt: row.generated_at,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at
     }
   }
 
@@ -36,18 +47,25 @@ function createPgTt2Store(pool) {
          ORDER BY updated_at DESC`,
         [tenantId]
       )
-      return result.rows.map(row => ({
-        id: row.id,
-        name: row.name,
-        schoolName: row.config ? row.config.schoolName : '',
-        branchName: row.config ? row.config.branchName : '',
-        classCount: row.config ? row.config.classes.length : 0,
-        teacherCount: row.config ? row.config.teachers.length : 0,
-        subjectCount: row.config ? row.config.subjects.length : 0,
-        generated: !!row.generated_at,
-        generatedAt: row.generated_at,
-        updatedAt: row.updated_at
-      }))
+      return result.rows.map(row => {
+        const meta = (row.report && row.report._meta) || {}
+        return {
+          id: row.id,
+          name: row.name,
+          schoolName: row.config ? row.config.schoolName : '',
+          branchName: row.config ? row.config.branchName : '',
+          classCount: row.config ? row.config.classes.length : 0,
+          teacherCount: row.config ? row.config.teachers.length : 0,
+          subjectCount: row.config ? row.config.subjects.length : 0,
+          status: meta.status || 'draft',
+          generated: !!row.generated_at,
+          generatedAt: row.generated_at,
+          approvedAt: meta.approvedAt || null,
+          publishedAt: meta.publishedAt || null,
+          versionCount: Array.isArray(meta.versions) ? meta.versions.length : 0,
+          updatedAt: row.updated_at
+        }
+      })
     },
 
     async get(tenantId, id) {
@@ -58,18 +76,7 @@ function createPgTt2Store(pool) {
         [id, tenantId]
       )
       if (result.rows.length === 0) return null
-      const row = result.rows[0]
-      return {
-        id: row.id,
-        tenantId: row.tenant_id,
-        name: row.name,
-        config: row.config,
-        grids: row.grids,
-        report: row.report,
-        generatedAt: row.generated_at,
-        createdAt: row.created_at,
-        updatedAt: row.updated_at
-      }
+      return extractRow(result.rows[0])
     },
 
     async exists(tenantId, id) {
@@ -82,6 +89,8 @@ function createPgTt2Store(pool) {
 
     async create(input) {
       const now = new Date().toISOString()
+      const initialReport = input.report ? { ...input.report } : {}
+      initialReport._meta = { status: 'draft', versions: [], publishedSnapshot: null, approvedAt: null, publishedAt: null }
       const result = await pool.query(
         `INSERT INTO tt2_timetables (tenant_id, name, config, grids, report, generated_at, created_at, updated_at)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -91,83 +100,85 @@ function createPgTt2Store(pool) {
           (input.name && String(input.name).trim()) || (input.config && input.config.schoolName) || 'Untitled timetable',
           input.config || null,
           input.grids || {},
-          input.report || null,
+          initialReport,
           null,
           now,
           now
         ]
       )
-      const row = result.rows[0]
-      return {
-        id: row.id,
-        tenantId: row.tenant_id,
-        name: row.name,
-        config: row.config,
-        grids: row.grids,
-        report: row.report,
-        generatedAt: row.generated_at,
-        createdAt: row.created_at,
-        updatedAt: row.updated_at
-      }
+      return extractRow(result.rows[0])
     },
 
     async update(tenantId, id, patch) {
+      const currentRes = await pool.query(
+        `SELECT id, tenant_id, name, config, grids, report, generated_at, created_at, updated_at
+         FROM tt2_timetables WHERE id = $1 AND tenant_id = $2`,
+        [id, tenantId]
+      )
+      if (currentRes.rows.length === 0) return null
+      const current = extractRow(currentRes.rows[0])
+
+      const nextReport = patch.report !== undefined
+        ? { ...(patch.report || {}) }
+        : { ...(current.report || {}) }
+      const nextMeta = {
+        status: patch.status !== undefined ? patch.status : current.status,
+        versions: [...(current.versions || [])],
+        publishedSnapshot: patch.publishedSnapshot !== undefined ? patch.publishedSnapshot : current.publishedSnapshot,
+        approvedAt: patch.approvedAt !== undefined ? patch.approvedAt : current.approvedAt,
+        publishedAt: patch.publishedAt !== undefined ? patch.publishedAt : current.publishedAt
+      }
+
+      const nextGrids = patch.grids !== undefined ? patch.grids : current.grids
+      if (patch.snapshotLabel) {
+        nextMeta.versions.unshift({
+          id: newVerId(),
+          label: String(patch.snapshotLabel),
+          status: nextMeta.status || 'draft',
+          createdAt: new Date().toISOString(),
+          createdBy: patch.actor || 'admin',
+          grids: nextGrids,
+          report: patch.report !== undefined ? patch.report : current.report
+        })
+        if (nextMeta.versions.length > 25) nextMeta.versions.length = 25
+      }
+      nextReport._meta = nextMeta
+
       const updates = []
       const values = []
       let paramIndex = 1
 
       if (patch.config !== undefined) {
-        updates.push(`config = $${paramIndex}`)
+        updates.push(`config = $${paramIndex++}`)
         values.push(patch.config)
-        paramIndex++
       }
       if (patch.grids !== undefined) {
-        updates.push(`grids = $${paramIndex}`)
+        updates.push(`grids = $${paramIndex++}`)
         values.push(patch.grids)
-        paramIndex++
       }
-      if (patch.report !== undefined) {
-        updates.push(`report = $${paramIndex}`)
-        values.push(patch.report)
-        paramIndex++
-      }
+      updates.push(`report = $${paramIndex++}`)
+      values.push(nextReport)
+
       if (patch.name !== undefined) {
-        updates.push(`name = $${paramIndex}`)
+        updates.push(`name = $${paramIndex++}`)
         values.push(patch.name)
-        paramIndex++
       }
       if (patch.generatedAt !== undefined) {
-        updates.push(`generated_at = $${paramIndex}`)
+        updates.push(`generated_at = $${paramIndex++}`)
         values.push(patch.generatedAt)
-        paramIndex++
       }
 
-      updates.push(`updated_at = $${paramIndex}`)
+      updates.push(`updated_at = $${paramIndex++}`)
       values.push(new Date().toISOString())
-      paramIndex++
-
-      values.push(id)
-      values.push(tenantId)
+      values.push(id, tenantId)
 
       const result = await pool.query(
         `UPDATE tt2_timetables SET ${updates.join(', ')} WHERE id = $${paramIndex} AND tenant_id = $${paramIndex + 1}
          RETURNING id, tenant_id, name, config, grids, report, generated_at, created_at, updated_at`,
         values
       )
-
       if (result.rows.length === 0) return null
-      const row = result.rows[0]
-      return {
-        id: row.id,
-        tenantId: row.tenant_id,
-        name: row.name,
-        config: row.config,
-        grids: row.grids,
-        report: row.report,
-        generatedAt: row.generated_at,
-        createdAt: row.created_at,
-        updatedAt: row.updated_at
-      }
+      return extractRow(result.rows[0])
     },
 
     async remove(tenantId, id) {
