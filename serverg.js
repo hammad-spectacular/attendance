@@ -507,7 +507,7 @@ app.get('/:page.html', (req, res, next) => {
   });
 })
 
-const tt2Auth = requireAuth(['admin', 'super_admin', 'coordinator'])
+const tt2Auth = requireAuth(['admin', 'super_admin', 'coordinator', 'teacher'])
 const tt2FeatureCheck = createTt2FeatureCheck(pool)
 
 // Get enabled features for the logged-in user's tenant
@@ -741,6 +741,11 @@ async function createTables() {
     ALTER TABLE students ADD COLUMN IF NOT EXISTS is_first_login BOOLEAN DEFAULT true;
     ALTER TABLE students ADD COLUMN IF NOT EXISTS is_frozen BOOLEAN DEFAULT false;
     ALTER TABLE students ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP;
+    ALTER TABLE students ADD COLUMN IF NOT EXISTS father_name VARCHAR(120);
+    ALTER TABLE students ADD COLUMN IF NOT EXISTS blood_group VARCHAR(10);
+    ALTER TABLE students ADD COLUMN IF NOT EXISTS age INTEGER;
+    ALTER TABLE students ADD COLUMN IF NOT EXISTS emergency_phone VARCHAR(20);
+    ALTER TABLE students ADD COLUMN IF NOT EXISTS suspended_until TIMESTAMPTZ;
   `)
 
   // Migrate roll_no uniqueness to be scoped to tenant_id
@@ -1324,18 +1329,18 @@ app.post('/api/auth/login', async (req, res) => {
     // teachers get NULL/FALSE so the UNION types line up, and so a coordinator
     // is the only role that is ever branch-scoped or grant-gated.
     const result = await pool.query(`
-      SELECT id, password_hash, role, is_first_login, is_frozen, token_generation,
+      SELECT id, password_hash, role, is_first_login, is_frozen, suspended_until, token_generation,
              NULL::INTEGER AS branch_id, FALSE AS grant_management, FALSE AS grant_credentials,
              1 AS src_order
       FROM students
       WHERE tenant_id = $1 AND login_id = $2
       UNION ALL
-      SELECT id, password_hash, role, is_first_login, COALESCE(is_frozen, false) AS is_frozen, token_generation,
+      SELECT id, password_hash, role, is_first_login, COALESCE(is_frozen, false) AS is_frozen, NULL::TIMESTAMPTZ AS suspended_until, token_generation,
              NULL::INTEGER, FALSE, FALSE, 2 AS src_order
       FROM teachers
       WHERE tenant_id = $1 AND login_id = $2
       UNION ALL
-      SELECT id, password_hash, role, is_first_login, FALSE AS is_frozen, token_generation,
+      SELECT id, password_hash, role, is_first_login, FALSE AS is_frozen, NULL::TIMESTAMPTZ, token_generation,
              branch_id, grant_management, grant_credentials, 3 AS src_order
       FROM admins
       WHERE tenant_id = $1 AND login_id = $2
@@ -1373,8 +1378,12 @@ app.post('/api/auth/login', async (req, res) => {
       return res.status(401).json({ error: 'Invalid Organization, ID, or Password' })
     }
 
-    if (user.is_frozen === true) {
-      return res.status(403).json({ error: 'Your account has been frozen. Please contact administration.' })
+    // A suspension with an end date lifts itself: once suspended_until has
+    // passed the account is usable again even though is_frozen stays set.
+    const suspensionActive = user.is_frozen === true &&
+      (!user.suspended_until || new Date(user.suspended_until) > new Date())
+    if (suspensionActive) {
+      return res.status(403).json({ error: 'Your account has been suspended. Please contact administration.' })
     }
 
     // A portal that the school has not been given is switched off, and its people
@@ -1970,10 +1979,22 @@ app.post('/api/auth/create-student', requireAuth(['admin']), async (req, res) =>
     const { name, class_id } = req.body
     const email = normalizeEmail(req.body.email)
     const phone = cleanStudentPhone(req.body.phone)
+    const emergencyPhone = cleanStudentPhone(req.body.emergency_phone)
+    const fatherName = req.body.father_name ? String(req.body.father_name).trim().slice(0, 120) : ''
+    const bloodGroup = req.body.blood_group ? String(req.body.blood_group).trim().slice(0, 10) : null
+    const ageRaw = req.body.age
+    const age = (ageRaw === undefined || ageRaw === null || ageRaw === '') ? null : parseInt(ageRaw, 10)
     if (!name) return res.status(400).json({ error: 'Student name is required' })
-    if (email === undefined) return res.status(400).json({ error: 'Enter a valid email address' })
+    if (!fatherName) return res.status(400).json({ error: 'Father name is required' })
+    if (!email) return res.status(400).json({ error: 'A valid email address is required' })
     if (!isValidStudentPhone(phone)) {
       return res.status(400).json({ error: 'Phone number must be exactly 11 digits' })
+    }
+    if (!isValidStudentPhone(emergencyPhone)) {
+      return res.status(400).json({ error: 'Emergency phone number must be exactly 11 digits' })
+    }
+    if (age !== null && (Number.isNaN(age) || age < 1 || age > 120)) {
+      return res.status(400).json({ error: 'Age must be a number between 1 and 120' })
     }
 
     const tenant_id = req.user.tenant_id
@@ -2014,10 +2035,10 @@ app.post('/api/auth/create-student', requireAuth(['admin']), async (req, res) =>
     const studentId = `${tenant_id}-${shortId}`
 
     const result = await client.query(
-      `INSERT INTO students (name, roll_no, phone, class_id, login_id, password_hash, role, tenant_id, branch_id, is_first_login, email, email_verified_at)
-       VALUES ($1, $2, $3, $4, $5, $6, 'student', $7, $8, true, $9, NULL)
-       RETURNING id, name, roll_no, phone, class_id, login_id, role, tenant_id, branch_id, is_first_login, email, email_verified_at`,
-      [name, rollNo, phone || null, class_id || null, shortId, passwordHash, tenant_id, branchId, email]
+      `INSERT INTO students (name, roll_no, phone, class_id, login_id, password_hash, role, tenant_id, branch_id, is_first_login, email, email_verified_at, father_name, blood_group, age, emergency_phone)
+       VALUES ($1, $2, $3, $4, $5, $6, 'student', $7, $8, true, $9, NULL, $10, $11, $12, $13)
+       RETURNING id, name, roll_no, phone, class_id, login_id, role, tenant_id, branch_id, is_first_login, email, email_verified_at, father_name, blood_group, age, emergency_phone`,
+      [name, rollNo, phone || null, class_id || null, shortId, passwordHash, tenant_id, branchId, email, fatherName, bloodGroup, age, emergencyPhone || null]
     )
     await client.query('COMMIT')
     client.release()
@@ -3342,6 +3363,29 @@ app.get('/api/coordinator/me', requireAuth(['coordinator']), async (req, res) =>
   }
 })
 
+// PATCH /api/coordinator/me - a coordinator can update their own display name.
+app.patch('/api/coordinator/me', requireAuth(['coordinator']), async (req, res) => {
+  try {
+    const name = String(req.body?.name || '').trim().replace(/\s+/g, ' ')
+    if (name.length < 2 || name.length > 100) {
+      return res.status(400).json({ error: 'Name must be between 2 and 100 characters' })
+    }
+    const result = await pool.query(
+      `UPDATE admins SET name = $1
+       WHERE id = $2 AND tenant_id = $3 AND role = 'coordinator'
+       RETURNING name`,
+      [name, req.user.user_id, req.user.tenant_id]
+    )
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Coordinator not found' })
+    }
+    res.json({ ok: true, name: result.rows[0].name })
+  } catch (err) {
+    console.error('Coordinator profile update error:', err)
+    res.status(500).json({ error: 'Server error' })
+  }
+})
+
 app.get('/api/auth/suspended-schools', requireAuth(['super_admin']), async (req, res) => {
   try {
     const result = await pool.query(
@@ -3821,7 +3865,7 @@ app.delete('/api/teachers/:id', requireAuth(['admin', 'super_admin']), async (re
 app.get('/api/students/me', requireAuth(['student']), async (req, res) => {
   const tenant_id = req.user.tenant_id
   const result = await pool.query(
-    'SELECT id, name, roll_no, phone, class_id, login_id, role, tenant_id, is_first_login, email, email_verified_at, is_frozen, created_at FROM students WHERE id = $1 AND tenant_id = $2',
+    'SELECT id, name, roll_no, phone, class_id, login_id, role, tenant_id, is_first_login, email, email_verified_at, is_frozen, suspended_until, created_at, father_name, blood_group, age, emergency_phone FROM students WHERE id = $1 AND tenant_id = $2',
     [req.user.user_id, tenant_id]
   )
 
@@ -3863,7 +3907,8 @@ app.get('/api/students', requireAuth(['admin', 'teacher', 'student', 'super_admi
 
   // branch_name comes along so the admin table can label a row without a second request.
   const columns = `id, name, roll_no, phone, class_id, login_id, role, tenant_id,
-                   is_first_login, email, email_verified_at, is_frozen, created_at,
+                   is_first_login, email, email_verified_at, is_frozen, suspended_until, created_at,
+                   father_name, blood_group, age, emergency_phone,
                    branch_id, (SELECT b.name FROM branches b WHERE b.id = students.branch_id) AS branch_name`
   let result
   if (class_id && effectiveBranchId) {
@@ -3894,7 +3939,8 @@ app.get('/api/students/:id', requireAuth(['admin', 'teacher', 'super_admin']), a
   const tenant_id = req.user.tenant_id
   const result = await pool.query(
     `SELECT id, name, roll_no, phone, class_id, login_id, role, tenant_id, is_first_login,
-            email, email_verified_at, is_frozen, created_at, branch_id,
+            email, email_verified_at, is_frozen, suspended_until, created_at, branch_id,
+            father_name, blood_group, age, emergency_phone,
             (SELECT b.name FROM branches b WHERE b.id = students.branch_id) AS branch_name
      FROM students WHERE id = $1 AND tenant_id = $2`, [req.params.id, tenant_id]
   )
@@ -4011,7 +4057,7 @@ app.post('/api/students', requireAuth(['admin', 'super_admin']), async (req, res
 
 app.put('/api/students/:id', requireAuth(['admin', 'super_admin']), async (req, res) => {
   try {
-    const { name, roll_no, phone, class_id, is_frozen } = req.body
+    const { name, roll_no, phone, class_id } = req.body
     const rawEmail = req.body.email
     // Only call normalizeEmail when the field is a non-empty string (not null/undefined/empty)
     // normalizeEmail(String(null)) = "null" → fails regex → undefined ❌
@@ -4022,6 +4068,34 @@ app.put('/api/students/:id', requireAuth(['admin', 'super_admin']), async (req, 
       if (normalized === undefined) return res.status(400).json({ error: 'Enter a valid email address' })
       email = normalized
     }
+    const fatherName = req.body.father_name !== undefined ? String(req.body.father_name || '').trim().slice(0, 120) : undefined
+    const bloodGroup = req.body.blood_group !== undefined ? (req.body.blood_group ? String(req.body.blood_group).trim().slice(0, 10) : null) : undefined
+    const ageRaw = req.body.age
+    const age = (ageRaw === undefined || ageRaw === null || ageRaw === '') ? null : parseInt(ageRaw, 10)
+    if (req.body.age !== undefined && age !== null && (Number.isNaN(age) || age < 1 || age > 120)) {
+      return res.status(400).json({ error: 'Age must be a number between 1 and 120' })
+    }
+    const emergencyPhone = req.body.emergency_phone !== undefined ? cleanStudentPhone(req.body.emergency_phone) : undefined
+    if (emergencyPhone !== undefined && emergencyPhone !== null && !isValidStudentPhone(emergencyPhone)) {
+      return res.status(400).json({ error: 'Emergency phone number must be exactly 11 digits' })
+    }
+    // suspended_until is tri-state like is_frozen: undefined leaves it alone,
+    // null clears it (indefinite suspension), a date sets the auto-lift time.
+    let suspendedUntilParam = undefined
+    if (req.body.suspended_until !== undefined) {
+      if (req.body.suspended_until === null || req.body.suspended_until === '') {
+        suspendedUntilParam = null
+      } else {
+        const parsed = new Date(req.body.suspended_until)
+        if (Number.isNaN(parsed.getTime())) {
+          return res.status(400).json({ error: 'Suspension end must be a valid date' })
+        }
+        suspendedUntilParam = parsed.toISOString()
+      }
+    }
+    // is_frozen is tri-state: undefined means "leave it alone" so a partial edit
+    // (or the suspend toggle sending only this flag) never silently unfreezes.
+    const frozenParam = req.body.is_frozen === undefined ? null : (req.body.is_frozen === true)
     const tenant_id = req.user.tenant_id
     const id = parseInt(req.params.id, 10)
     if (Number.isNaN(id)) return res.status(400).json({ error: 'Invalid student id' })
@@ -4032,8 +4106,24 @@ app.put('/api/students/:id', requireAuth(['admin', 'super_admin']), async (req, 
     // a student back out of their branch. The SET list and the parameter list are built
     // together, because Postgres rejects a statement handed more values than it names.
     let branchClause = ''
-    let branchValue = null
-    const params = [String(name).trim(), roll_no, phone, class_id, email, id, tenant_id, is_frozen === true]
+    const params = [String(name).trim(), roll_no, phone, class_id, email, id, tenant_id, frozenParam]
+    // Optional profile columns are only written when the client actually sends
+    // them, so a partial edit (promote, suspend toggle) never wipes saved data.
+    const optionalClauses = []
+    const pushOptional = (column, value) => {
+      params.push(value)
+      optionalClauses.push(`${column} = $${params.length}`)
+    }
+    if (fatherName !== undefined) pushOptional('father_name', fatherName)
+    if (bloodGroup !== undefined) pushOptional('blood_group', bloodGroup)
+    if (req.body.age !== undefined) pushOptional('age', age)
+    if (emergencyPhone !== undefined) pushOptional('emergency_phone', emergencyPhone || null)
+    if (suspendedUntilParam !== undefined) pushOptional('suspended_until', suspendedUntilParam)
+    // Unfreezing always clears the end date so a later re-suspension starts clean.
+    if (frozenParam === false && suspendedUntilParam === undefined) {
+      pushOptional('suspended_until', null)
+    }
+    const optionalSql = optionalClauses.length ? ',\n     ' + optionalClauses.join(',\n     ') : ''
     if (req.body.branch_id !== undefined) {
       const branchPick = await resolveBranchForWrite(pool, tenant_id, req.body.branch_id)
       if (branchPick.error) return res.status(400).json({ error: branchPick.error })
@@ -4050,10 +4140,11 @@ app.put('/api/students/:id', requireAuth(['admin', 'super_admin']), async (req, 
 
     const result = await pool.query(
       `UPDATE students SET name=$1, roll_no=$2, phone=$3, class_id=$4, email=$5::text,
-     is_frozen=$8,
+     is_frozen=COALESCE($8, is_frozen)${optionalSql},
      email_verified_at = CASE WHEN email IS NOT DISTINCT FROM $5::text THEN email_verified_at ELSE NULL END${branchClause}
      WHERE id=$6 AND tenant_id=$7
-     RETURNING id, name, roll_no, phone, class_id, login_id, role, tenant_id, is_first_login, email, email_verified_at, is_frozen, created_at, branch_id,
+     RETURNING id, name, roll_no, phone, class_id, login_id, role, tenant_id, is_first_login, email, email_verified_at, is_frozen, suspended_until, created_at, branch_id,
+       father_name, blood_group, age, emergency_phone,
        (SELECT b.name FROM branches b WHERE b.id = students.branch_id) AS branch_name`,
       params
     )
@@ -4371,7 +4462,7 @@ app.post('/api/attendance/submit', requireAuth(['teacher', 'admin', 'coordinator
       return res.status(400).json({ error: 'No valid student ids supplied' })
     }
     const allowed = await pool.query(
-      'SELECT id, branch_id FROM students WHERE id = ANY($1::int[]) AND tenant_id = $2',
+      'SELECT id, branch_id, is_frozen, suspended_until FROM students WHERE id = ANY($1::int[]) AND tenant_id = $2',
       [studentIds, tenant_id]
     )
     // A coordinator may only submit attendance for students inside their own
@@ -4385,6 +4476,14 @@ app.post('/api/attendance/submit', requireAuth(['teacher', 'admin', 'coordinator
     // Attendance belongs to the branch of the student it is about, so the coordinator
     // view stays branch-scoped without anyone having to pick a branch per row.
     const branchByStudent = new Map(branchScoped.map(r => [r.id, r.branch_id]))
+    // A suspended student is not marked: their records are skipped, not rejected,
+    // so a roster that still lists them cannot fail the whole submission.
+    const nowTs = Date.now()
+    const suspendedIds = new Set(
+      branchScoped
+        .filter(r => r.is_frozen === true && (!r.suspended_until || new Date(r.suspended_until).getTime() > nowTs))
+        .map(r => r.id)
+    )
     const rejected = studentIds.filter(id => !allowedIds.has(id))
     if (rejected.length) {
       return res.status(403).json({ error: `Student(s) not found in your school: ${rejected.join(', ')}` })
@@ -4396,6 +4495,7 @@ app.post('/api/attendance/submit', requireAuth(['teacher', 'admin', 'coordinator
       await client.query('BEGIN')
       for (const record of records) {
         const studentId = parseInt(record.student_id, 10)
+        if (suspendedIds.has(studentId)) continue
         const branchId = branchByStudent.get(studentId) ?? null
         // tenant_id is part of the match so a submit can never claim another
         // school's row (which would then vanish from that school's stats).

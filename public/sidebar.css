@@ -7,16 +7,16 @@
   --sidebar-row-radius: 14px;
   --sidebar-inset: 16px;
   --sidebar-gap: 12px;
-  --hover-bg: #111111;
-  --hover-text: #FFFFFF;
-  --hover-accent: #E6F27A;
+  --hover-bg: #E7F0D2;
+  --hover-text: #243015;
+  --hover-accent: #86B356;
   --hover-transition: 150ms ease;
-  --rail: #111111;
-  --rail-divider: #2A2A28;
-  --rail-icon: #9A9A94;
-  --rail-active: #2B2B29;
-  --rail-hover: #E6F27A;
-  --rail-hover-text: #111111;
+  --rail: #F5F8EE;
+  --rail-divider: #E0E9CE;
+  --rail-icon: #6B7A58;
+  --rail-active: #E3EFD2;
+  --rail-hover: #EDF4DC;
+  --rail-hover-text: #22301A;
 }
 
 .eye-shell,
@@ -47,7 +47,7 @@
   overflow: visible;
   border-radius: 28px;
   background: var(--rail);
-  color: #FFFFFF;
+  color: var(--rail-hover-text);
   z-index: 900;
 }
 
@@ -91,7 +91,7 @@
   height: 44px;
   border-radius: 14px;
   background: var(--hover-accent);
-  color: #111111;
+  color: #1E2B12;
   font-size: 14px;
   font-weight: 700;
 }
@@ -121,7 +121,7 @@
   border: 0;
   border-radius: 50%;
   background: transparent;
-  color: #B7B7B0;
+  color: #7A8A66;
   cursor: pointer;
   transition: background-color var(--hover-transition), color var(--hover-transition), transform var(--hover-transition);
 }
@@ -147,7 +147,7 @@
 
 .eye-brand-name {
   overflow: hidden;
-  color: #FFFFFF;
+  color: var(--rail-hover-text);
   font-size: 14px;
   font-weight: 600;
   line-height: 1.25;
@@ -157,7 +157,7 @@
 
 .eye-brand-sub {
   overflow: hidden;
-  color: #B7B7B0;
+  color: #7A8A66;
   font-size: 11px;
   line-height: 1.3;
   text-overflow: clip;
@@ -189,11 +189,56 @@
   padding: 0;
   overflow-x: hidden;
   overflow-y: auto;
-  scrollbar-width: none;
+  /* Soft light-green scrollbar — slim, rounded, subtle hover. */
+  scrollbar-width: thin;
+  scrollbar-color: #B7DB8E #EFF5E2;
 }
 
 .eye-sidebar .tab-nav-inner::-webkit-scrollbar {
-  display: none;
+  width: 8px;
+}
+
+.eye-sidebar .tab-nav-inner::-webkit-scrollbar-track {
+  background: #EFF5E2;
+  border-radius: 999px;
+}
+
+.eye-sidebar .tab-nav-inner::-webkit-scrollbar-thumb {
+  background: #B7DB8E;
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+.eye-sidebar .tab-nav-inner::-webkit-scrollbar-thumb:hover {
+  background: #93C96B;
+  background-clip: padding-box;
+}
+
+.eye-sidebar .tab-nav {
+  scrollbar-width: thin;
+  scrollbar-color: #B7DB8E #EFF5E2;
+}
+
+.eye-sidebar .tab-nav::-webkit-scrollbar {
+  width: 8px;
+}
+
+.eye-sidebar .tab-nav::-webkit-scrollbar-track {
+  background: #EFF5E2;
+  border-radius: 999px;
+}
+
+.eye-sidebar .tab-nav::-webkit-scrollbar-thumb {
+  background: #B7DB8E;
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+.eye-sidebar .tab-nav::-webkit-scrollbar-thumb:hover {
+  background: #93C96B;
+  background-clip: padding-box;
 }
 
 .eye-sidebar .nav-tab-item {
@@ -222,7 +267,7 @@
   border: 0;
   border-radius: var(--sidebar-row-radius);
   background: transparent;
-  color: #D4D4CE;
+  color: var(--rail-icon);
   font-family: inherit;
   font-size: var(--sidebar-label-size);
   font-weight: 500;
@@ -259,9 +304,11 @@
   width: var(--sidebar-icon-size);
   height: var(--sidebar-icon-size);
   margin: 0;
+  padding: 0;
   color: var(--rail-icon);
   font-size: var(--sidebar-icon-size);
   line-height: 1;
+  text-align: center;
 }
 
 .eye-sidebar .tab-btn .nav-ico {
@@ -386,7 +433,7 @@
   padding: 6px 10px;
   border-radius: 10px;
   background: transparent;
-  color: #D4D4CE;
+  color: var(--rail-icon);
   font-size: 13px;
   font-weight: 500;
   line-height: 1.25;
@@ -400,7 +447,7 @@
 
 .eye-sidebar .nav-dropdown-desc {
   margin-top: 2px;
-  color: #A7A7A0;
+  color: #8A9A75;
   font-size: 11px;
   font-weight: 400;
 }
@@ -408,7 +455,7 @@
 .eye-sidebar .nav-tab-item.open > .tab-btn,
 .eye-sidebar .tab-btn.active {
   background: var(--rail-active);
-  color: #FFFFFF;
+  color: var(--rail-hover-text);
 }
 
 .eye-sidebar .nav-tab-item.open > .tab-btn::before,
@@ -466,7 +513,7 @@
   border: 0;
   border-radius: 50%;
   background: var(--rail-active);
-  color: #FFFFFF;
+  color: var(--rail-hover-text);
   font-family: inherit;
   font-size: 13px;
   font-weight: 600;
@@ -478,7 +525,7 @@
 .eye-rail-avatar-btn:hover,
 .eye-rail-avatar-btn:focus-visible {
   background: var(--hover-accent);
-  color: #111111;
+  color: #1E2B12;
 }
 
 .eye-rail-menu {
@@ -577,7 +624,7 @@
   border: 0;
   border-radius: 50%;
   background: transparent;
-  color: #FFFFFF;
+  color: var(--rail-icon);
   font: inherit;
   font-size: 20px;
   cursor: pointer;
@@ -605,18 +652,12 @@
   display: none !important;
 }
 
-:is(.eye-shell, .vg-shell, .finance-shell, .ds-shell, .fees-shell) :is(button, a, select, [role="menuitem"], [role="option"]):not(:disabled) {
-  transition: background-color var(--hover-transition), color var(--hover-transition), border-color var(--hover-transition), transform var(--hover-transition);
+:is(.eye-shell, .vg-shell, .finance-shell, .ds-shell, .fees-shell) :is(button, a, select, label:has(input[type="checkbox"]), label:has(input[type="radio"]), .sel, [role="menuitem"], [role="option"]):not(:disabled) {
+  transition: background-color var(--hover-transition), color var(--hover-transition), border-color var(--hover-transition), filter var(--hover-transition);
 }
 
 :is(.eye-shell, .vg-shell, .finance-shell, .ds-shell, .fees-shell) :is(button, a, select, label:has(input[type="checkbox"]), label:has(input[type="radio"]), .sel, [role="menuitem"], [role="option"]):not(:disabled):is(:hover, :focus-visible) {
-  background-color: var(--hover-bg);
-  color: var(--hover-text);
-  border-color: var(--hover-bg);
-}
-
-:is(.eye-shell, .vg-shell, .finance-shell, .ds-shell, .fees-shell) :is(button, a, select, label:has(input[type="checkbox"]), label:has(input[type="radio"]), .sel, [role="menuitem"], [role="option"]):not(:disabled):is(:hover, :focus-visible) :is(i, svg) {
-  color: var(--hover-accent);
+  filter: brightness(0.96);
 }
 
 :is(.eye-shell, .vg-shell, .finance-shell, .ds-shell, .fees-shell) :is(button, a, select, label:has(input[type="checkbox"]), label:has(input[type="radio"]), .sel, [role="menuitem"], [role="option"]):not(:disabled):focus-visible,
@@ -626,22 +667,7 @@
 }
 
 :is(.eye-shell, .vg-shell, .finance-shell, .ds-shell, .fees-shell) :is(tbody tr:hover, tbody tr:focus-within) {
-  background: var(--hover-bg);
-  color: var(--hover-text);
-}
-
-:is(.eye-shell, .vg-shell, .finance-shell, .ds-shell, .fees-shell) :is(tbody tr:hover, tbody tr:focus-within) > td {
-  color: var(--hover-text);
-}
-
-:is(.eye-shell, .vg-shell, .finance-shell, .ds-shell, .fees-shell) :is(tbody tr:hover, tbody tr:focus-within) :is(.muted, .text-muted, .vg-student-sub, .vg-arrears, .finance-caption) {
-  color: #D4D4CE;
-}
-
-:is(.eye-shell, .vg-shell, .finance-shell, .ds-shell, .fees-shell) :is(tbody tr:hover, tbody tr:focus-within) :is(button, a) {
-  background: var(--hover-accent);
-  color: #111111;
-  border-color: var(--hover-accent);
+  background: var(--table-row-hover, #F7F8F5);
 }
 
 #eyeSidebar :is(.tab-btn, .nav-dropdown-item, .eye-sidebar-toggle, .eye-sidebar-close):is(:hover, :focus-visible) {
@@ -678,7 +704,7 @@
   cursor: pointer;
 }
 
-@media (max-width: 1023px), (hover: none) {
+@media (max-width: 1023px) {
   .eye-sidebar {
     position: fixed;
     top: 8px;
@@ -689,6 +715,7 @@
     height: auto;
     min-height: 0;
     flex-basis: min(300px, 86vw);
+    overflow: hidden;
     transform: translateX(calc(-100% - 16px));
     transition: transform 200ms ease;
   }
@@ -809,6 +836,7 @@
     overflow-y: auto !important;
     overscroll-behavior: contain !important;
     scrollbar-width: thin;
+    scrollbar-color: #B7DB8E #EFF5E2;
     touch-action: pan-y;
   }
 
@@ -822,7 +850,7 @@
   }
 }
 
-@media (max-width: 1023px), (hover: none) {
+@media (max-width: 1023px) {
   .eye-sidebar + * {
     margin-left: 0;
   }
@@ -864,5 +892,14 @@
   .eye-shell {
     height: auto;
     min-height: calc(100dvh - 24px);
+  }
+}
+
+/* Hamburger is a small-screen control only: width decides, not pointer type,
+   so touch laptops at >=1024px never show it. */
+@media (min-width: 1024px) {
+  .eye-hamburger-btn,
+  .eye-sidebar-toggle {
+    display: none !important;
   }
 }

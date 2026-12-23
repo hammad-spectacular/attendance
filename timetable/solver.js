@@ -74,7 +74,7 @@ function resolvePeriod(periods, value) {
 // Configuration parsing
 // ---------------------------------------------------------------------------
 
-function buildModel(raw, options) {
+function buildModel(raw, options = {}) {
   const input = raw || {}
   const errors = []
   const days = Array.isArray(input.days) ? input.days.map(d => String(d)) : []

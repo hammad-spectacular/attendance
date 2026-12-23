@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
 
 
 
@@ -8,23 +8,11 @@
 
   <script>
 
-    // Execute immediately to prevent theme flickering (FOUC)
+    // Light theme only — the dark/light switcher was removed.
 
     (function() {
 
-      const savedTheme = localStorage.getItem('attendance-theme');
-
-      if (!savedTheme) {
-
-        localStorage.setItem('attendance-theme', 'dark');
-
-        document.documentElement.setAttribute('data-theme', 'dark');
-
-      } else {
-
-        document.documentElement.setAttribute('data-theme', savedTheme);
-
-      }
+      document.documentElement.setAttribute('data-theme', 'light');
 
     })();
 
@@ -1575,14 +1563,6 @@
 
               </button>
 
-              <button onclick="toggleTheme(); closeHeaderMenu()" class="theme-toggle" aria-label="Toggle theme" id="themeToggleBtn">
-
-                <i id="themeIcon" class="fas fa-sun"></i>
-
-                <span class="header-menu-label">Toggle theme</span>
-
-              </button>
-
             </div>
 
           </div>
@@ -2039,26 +2019,6 @@
 
       <div class="space-y-4">
 
-        <!-- Theme -->
-
-        <div class="flex items-center justify-between p-3 rounded-xl" style="background:var(--bg);border:1px solid var(--border);">
-
-          <div>
-
-            <div class="text-sm font-600" style="color:var(--text);">Appearance</div>
-
-            <div class="text-xs" style="color:var(--text-muted);">Toggle light / dark mode</div>
-
-          </div>
-
-          <button onclick="toggleTheme()" class="theme-toggle" aria-label="Toggle theme" style="flex-shrink:0;">
-
-            <i id="settingsThemeIcon" class="fas fa-sun"></i>
-
-          </button>
-
-        </div>
-
         <!-- Edit students note -->
 
         <div class="p-3 rounded-xl" style="background:var(--bg);border:1px solid var(--border);">
@@ -2363,6 +2323,17 @@ function setButtonLoading(btn, loading, loadingHtml) {
     // =============================================================
 
     let students = [];
+
+
+
+    // A suspended student (is_frozen, with suspended_until still in the future
+    // or empty for indefinite) is not part of attendance marking.
+    function isStudentSuspendedForAttendance(s) {
+      if (!s || !s.is_frozen) return false;
+      if (!s.suspended_until) return true;
+      const t = new Date(s.suspended_until).getTime();
+      return isNaN(t) ? true : t > Date.now();
+    }
 
 
 
@@ -4337,19 +4308,11 @@ function setButtonLoading(btn, loading, loadingHtml) {
 
 
 
-    function toggleTheme() {
+    // Light theme only — the dark/light switcher was removed.
 
-      const html = document.documentElement;
+    function loadTheme() {
 
-      const current = html.getAttribute('data-theme');
-
-      const next = current === 'dark' ? 'light' : 'dark';
-
-      html.setAttribute('data-theme', next);
-
-      localStorage.setItem('attendance-theme', next);
-
-      updateThemeIcon(next);
+      document.documentElement.setAttribute('data-theme', 'light');
 
     }
 
@@ -4383,37 +4346,8 @@ function setButtonLoading(btn, loading, loadingHtml) {
 
 
 
-    function updateThemeIcon(theme) {
-
-      const icon = document.getElementById('themeIcon');
-
-      if (icon) icon.className = theme === 'dark' ? 'fas fa-sun' : 'fas fa-moon';
-
-      const sIcon = document.getElementById('settingsThemeIcon');
-
-      if (sIcon) sIcon.className = theme === 'dark' ? 'fas fa-sun' : 'fas fa-moon';
-
-    }
 
 
-
-    function loadTheme() {
-
-      let saved = localStorage.getItem('attendance-theme');
-
-      if (!saved) {
-
-        saved = 'dark';
-
-        localStorage.setItem('attendance-theme', 'dark');
-
-      }
-
-      document.documentElement.setAttribute('data-theme', saved);
-
-      updateThemeIcon(saved);
-
-    }
 
 
 
@@ -4547,7 +4481,27 @@ function setButtonLoading(btn, loading, loadingHtml) {
 
         if (!teacher) {
 
-          showToast('❌ Teacher not found', 'error');
+          await revealAfterMinTime(() => {
+
+            document.body.style.overflow = '';
+
+            document.getElementById('studentList').innerHTML = `
+
+              <div style="text-align:center; padding:48px 24px; color:var(--text-muted);">
+
+                <div style="font-size:2.4rem; margin-bottom:12px;">👤</div>
+
+                <div style="font-weight:700; font-size:1.05rem; color:var(--text);">No teacher account yet</div>
+
+                <div style="font-size:0.85rem; margin-top:8px; line-height:1.5;">Your teacher profile has not been created.<br>Please ask your school admin to add you as a teacher.</div>
+
+              </div>`;
+
+            document.getElementById('headerTeacherName').textContent = 'Teacher';
+
+            document.getElementById('headerClassName').textContent = '';
+
+          });
 
           return;
 
@@ -4587,7 +4541,7 @@ function setButtonLoading(btn, loading, loadingHtml) {
 
 
 
-        const classStudents = allStudents.filter(s => s.class_id === assignedClass.id);
+        const classStudents = allStudents.filter(s => s.class_id === assignedClass.id && !isStudentSuspendedForAttendance(s));
 
 
 

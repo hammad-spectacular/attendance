@@ -7,6 +7,7 @@
 
 /* ---------------------------------------------------------------- state -- */
 
+const UI = window.TT2_UI || {}
 const DIFFICULTY_WEIGHTS = { easy: 1, medium: 2, difficult: 3 }
 
 function allocateDifficultyBased(subjects, totalSlots) {
@@ -78,7 +79,14 @@ const state = {
   activeClassId: null,
   activeTeacherId: null,
   activeDayIndex: 0,
-  readiness: { errors: [], warnings: [], canGenerate: false },
+  readiness: {
+    errors: [],
+    warnings: [],
+    canGenerate: false,
+    configurationErrors: [],
+    schedulingConflicts: [],
+    softWarnings: []
+  },
   busy: false,
   existingClasses: [],
   fetchedExistingClasses: false,
@@ -88,7 +96,11 @@ const state = {
   generateClicked: false,
   quickClassCount: (window.TT2_DEFAULTS && window.TT2_DEFAULTS.DEFAULT_QUICK_CLASS_COUNT) || 2,
   cornerErrorMinimized: false,
-  activeCustomDay: (window.TT2_DEFAULTS && window.TT2_DEFAULTS.DEFAULT_CUSTOM_DAY) || 'Friday'
+  activeCustomDay: (window.TT2_DEFAULTS && window.TT2_DEFAULTS.DEFAULT_CUSTOM_DAY) || 'Friday',
+  schoolData: null,
+  schoolDataFetched: false,
+  schoolDataError: null,
+  review: null
 }
 
 let checkTimer = null
@@ -173,6 +185,46 @@ async function fetchExistingTeachers() {
   } catch (_) {
     state.existingTeachers = []
   }
+}
+
+async function fetchSchoolData(force) {
+  if (state.schoolDataFetched && !force) return state.schoolData
+  state.schoolDataFetched = true
+  try {
+    const res = await api('/school-data')
+    state.schoolData = {
+      subjects: Array.isArray(res.subjects) ? res.subjects : [],
+      qualifications: Array.isArray(res.qualifications) ? res.qualifications : [],
+      classSubjects: Array.isArray(res.classSubjects) ? res.classSubjects : [],
+      rooms: Array.isArray(res.rooms) ? res.rooms : []
+    }
+    state.schoolDataError = null
+  } catch (err) {
+    state.schoolData = { subjects: [], qualifications: [], classSubjects: [], rooms: [] }
+    state.schoolDataError = err.message
+  }
+  return state.schoolData
+}
+
+/** Import the school's real subjects, qualifications, weekly requirements and rooms into the wizard config. */
+function importSchoolData(showToast) {
+  if (!state.schoolData || !state.config) return null
+  const importer = window.TT2_SCHOOL_DATA_IMPORT && window.TT2_SCHOOL_DATA_IMPORT.importSchoolDataIntoConfig
+  if (!importer) return null
+  const result = importer(state.config, state.schoolData, { teachers: state.existingTeachers })
+  state.config = result.config
+  if (state.doc) state.doc.config = state.config
+  state.importDiagnostics = result.diagnostics
+  if (showToast) {
+    const d = result.diagnostics
+    toast(`Loaded ${d.subjectsImported} subject(s), ${d.roomsImported} room(s), ${d.requirementsApplied} weekly requirement(s) from school data.`, 'good')
+  }
+  return result
+}
+
+function rawDbId(value, prefix) {
+  const id = String(value || '')
+  return id.startsWith(prefix) ? id.slice(prefix.length) : null
 }
 
 function checkClassDuplicates(classes) {
@@ -347,39 +399,51 @@ function scheduleCheck() {
 async function runCheck() {
   try {
     const res = await api('/check', { method: 'POST', body: { config: state.config } })
-    state.readiness = { errors: res.errors, warnings: res.warnings, canGenerate: res.canGenerate }
+    state.readiness = {
+      errors: res.errors || [],
+      warnings: res.warnings || [],
+      canGenerate: Boolean(res.canGenerate),
+      configurationErrors: res.categories?.configurationErrors || [],
+      schedulingConflicts: res.categories?.schedulingConflicts || [],
+      softWarnings: res.categories?.softWarnings || []
+    }
+    state.review = res.review || null
   } catch (err) {
-    state.readiness = { errors: [err.message], warnings: [], canGenerate: false }
+    state.readiness = {
+      errors: [err.message],
+      warnings: [],
+      canGenerate: false,
+      configurationErrors: [{ message: err.message, action: 'Restore the connection and run the check again.' }],
+      schedulingConflicts: [],
+      softWarnings: []
+    }
   }
   renderReadiness()
   updateGenerateButton()
+  const currentStep = state.meta && state.meta.steps && state.meta.steps[state.step]
+  if (state.screen === 'wizard' && currentStep && currentStep.id === 'review' && state.review) {
+    renderWizard()
+  }
+}
+
+function withStepIndex(issue) {
+  if (!issue || typeof issue !== 'object') return issue
+  if (!issue.step) return issue
+  return { ...issue, step: stepIndex(issue.step) }
 }
 
 function renderReadiness() {
   const el = document.getElementById('readiness')
-  const { errors, warnings } = state.readiness
-  let html = ''
-
-  if (!errors.length && !warnings.length) {
-    html += `<div class="r-line ok"><span>✓</span><span>Everything is answered. Ready to generate.</span></div>`
-  } else {
-    if (errors.length) {
-      html += `<div class="r-line err"><span>✕</span><span>${errors.length} thing${errors.length > 1 ? 's' : ''} still to fix</span></div>`
-      html += `<ul>${errors.slice(0, 6).map(e => {
-        const msg = esc(e.message || e)
-        const step = e.step
-        const jumpBtn = step ? ` <button class="btn btn-sm btn-ghost" data-act="goto-step" data-index="${stepIndex(step)}" style="margin-left:6px;padding:1px 6px;font-size:11px">Fix</button>` : ''
-        return `<li><span>${msg}</span>${jumpBtn}</li>`
-      }).join('')}</ul>`
-      if (errors.length > 6) html += `<div class="r-line err"><span>…</span><span>and ${errors.length - 6} more</span></div>`
-    }
-    if (warnings.length) {
-      html += `<div class="r-line warn"><span>!</span><span>${warnings.length} warning${warnings.length > 1 ? 's' : ''}</span></div>`
-      html += `<ul>${warnings.slice(0, 4).map(e => `<li>${esc(e)}</li>`).join('')}</ul>`
-    }
+  if (!el) return
+  const readiness = {
+    ...state.readiness,
+    configurationErrors: (state.readiness.configurationErrors || []).map(withStepIndex),
+    schedulingConflicts: (state.readiness.schedulingConflicts || []).map(withStepIndex),
+    softWarnings: (state.readiness.softWarnings || []).map(withStepIndex)
   }
-
-  el.innerHTML = html
+  el.innerHTML = UI.readinessMarkup
+    ? UI.readinessMarkup(readiness)
+    : '<div class="r-line err"><span>!</span><span>Readiness display is unavailable.</span></div>'
 }
 
 function updateGenerateButton() {
@@ -700,9 +764,31 @@ const stepRenderers = {
   },
 
   subjects: () => {
+    const sd = state.schoolData || { subjects: [] }
+    const realSubjects = Array.isArray(sd.subjects) ? sd.subjects : []
     return `
+    <div class="card" id="school-subjects-card">
+      <h4>School subject database</h4>
+      <p class="muted" style="margin-bottom:10px;font-size:13px;">
+        Subjects come from the school's subject records. Add real subjects here; do not use demo values.
+      </p>
+      ${realSubjects.length ? `<div class="chip-set" style="margin-bottom:10px;flex-wrap:wrap;">
+        ${realSubjects.map(s => `<span class="chip" style="cursor:default;">${esc(s.name)}${s.code ? ` · ${esc(s.code)}` : ''} <button type="button" class="btn btn-sm btn-ghost" data-act="delete-school-subject" data-id="${esc(s.id)}" data-name="${esc(s.name)}" title="Delete subject from school database">✕</button></span>`).join('')}
+      </div>` : `<div style="background:#fef2f2;border:1px solid #fecaca;border-radius:6px;padding:10px 12px;color:#991b1b;font-size:13px;margin-bottom:10px;">
+        No subjects found in the school database. Add at least one real subject below before generating a timetable.
+      </div>`}
+      <div class="row tight" style="align-items:flex-end;gap:8px;flex-wrap:wrap;">
+        <label class="field" style="margin:0;flex:1 1 180px;"><span>New subject name</span><input type="text" id="school-subject-name" placeholder="e.g. Mathematics"></label>
+        <label class="field" style="margin:0;flex:0 0 130px;"><span>Code</span><input type="text" id="school-subject-code" placeholder="MATH"></label>
+        <label class="field" style="margin:0;flex:0 0 130px;"><span>Difficulty</span>
+          <select id="school-subject-difficulty"><option value="easy">Easy</option><option value="medium" selected>Medium</option><option value="difficult">Difficult</option></select>
+        </label>
+        <button type="button" class="btn btn-sm btn-primary" data-act="create-school-subject">Add to school subjects</button>
+        <button type="button" class="btn btn-sm" data-act="reload-school-data">Reload school data</button>
+      </div>
+    </div>
     <div class="card">
-      <h4>Subjects</h4>
+      <h4>Subjects in this timetable</h4>
       <p class="muted" style="margin-bottom:14px">
         Mark a subject <b>difficult</b> (such as Mathematics or Physics) so two difficult subjects are never scheduled back to back. Sports, Music, and Labs can be marked Easy or Medium to space out tough subjects.
       </p>
@@ -841,21 +927,50 @@ const stepRenderers = {
     </div>`
   },
 
-  rooms: () => `
+  rooms: () => {
+    const sd = state.schoolData || { rooms: [] }
+    const realRooms = Array.isArray(sd.rooms) ? sd.rooms : []
+    const kinds = [['classroom', 'Classroom'], ['science_lab', 'Science lab'], ['computer_lab', 'Computer lab'], ['other', 'Other']]
+    return `
+    <div class="card" id="school-rooms-card">
+      <h4>School rooms and labs (optional)</h4>
+      <p class="muted" style="margin-bottom:10px;font-size:13px;">
+        A school without specialist rooms can skip this step. Rooms added here are shared through the school room master.
+      </p>
+      ${realRooms.length ? `<div class="chip-set" style="margin-bottom:10px;flex-wrap:wrap;">
+        ${realRooms.map(r => `<span class="chip" style="cursor:default;">${esc(r.name)} · ${esc(String(r.kind || 'classroom').replace('_', ' '))}${r.capacity ? ` · ${esc(r.capacity)} seats` : ''} <button type="button" class="btn btn-sm btn-ghost" data-act="delete-school-room" data-id="${esc(r.id)}" data-name="${esc(r.name)}" title="Delete room from school database">✕</button></span>`).join('')}
+      </div>` : '<p class="muted" style="font-size:12.5px;margin-bottom:10px;">No rooms in the school room master yet.</p>'}
+      <div class="row tight" style="align-items:flex-end;gap:8px;flex-wrap:wrap;">
+        <label class="field" style="margin:0;flex:1 1 160px;"><span>Room name</span><input type="text" id="school-room-name" placeholder="e.g. Lab 1"></label>
+        <label class="field" style="margin:0;flex:0 0 140px;"><span>Kind</span>
+          <select id="school-room-kind">${kinds.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>
+        </label>
+        <label class="field" style="margin:0;flex:0 0 110px;"><span>Capacity</span><input type="number" min="0" id="school-room-capacity" placeholder="Optional"></label>
+        <button type="button" class="btn btn-sm btn-primary" data-act="create-school-room">Add to school rooms</button>
+        <button type="button" class="btn btn-sm" data-act="reload-school-data">Reload school data</button>
+      </div>
+    </div>
     <div class="card">
-      <h4>Rooms &amp; labs</h4>
+      <h4>Rooms used by this timetable</h4>
       <p class="muted" style="margin-bottom:14px">
         Optional. Only needed when the school has more than one room, or a subject needs a specialist lab.
       </p>
       ${state.config.rooms.map(r => `
         <div class="item-row">
-          <div class="grow"><input type="text" data-list="rooms" data-id="${esc(r.id)}" data-field="name" value="${esc(r.name)}" placeholder="Room name"></div>
+          <div class="grow row tight" style="gap:8px;flex-wrap:wrap;">
+            <input type="text" data-list="rooms" data-id="${esc(r.id)}" data-field="name" value="${esc(r.name)}" placeholder="Room name" style="max-width:220px">
+            <select data-list="rooms" data-id="${esc(r.id)}" data-field="kind" style="max-width:150px">
+              ${kinds.map(([v, l]) => `<option value="${v}" ${(r.kind || 'classroom') === v ? 'selected' : ''}>${l}</option>`).join('')}
+            </select>
+            <input type="number" min="0" data-list="rooms" data-id="${esc(r.id)}" data-field="capacity" value="${r.capacity || ''}" placeholder="Capacity" style="max-width:110px">
+          </div>
           <button type="button" class="btn btn-sm btn-danger" data-act="del-room" data-id="${esc(r.id)}">✕</button>
         </div>`).join('') || '<p class="muted">No rooms — every class is assumed to meet anywhere.</p>'}
       <div class="add-row">
         <button class="btn btn-sm" data-act="add-room">+ Add a room</button>
       </div>
-    </div>`,
+    </div>`
+  },
 
   curriculum: () => {
     const cfg = state.config
@@ -889,7 +1004,10 @@ const stepRenderers = {
         </div>
         <div style="display:flex;gap:8px;align-items:center">
           <span class="pill ${currentTotal === totalSlots ? 'good' : 'warn'}">${currentTotal} / ${totalSlots} slots used</span>
-          <button class="btn btn-sm btn-accent" data-act="auto-fill-curriculum">⚡ Auto-fill by difficulty</button>
+          <button type="button" class="btn btn-sm btn-autofill" data-act="auto-fill-curriculum" ${(!cfg.classes.length || !cfg.subjects.length || totalSlots <= 0) ? 'disabled title="Add classes, subjects and teaching periods first"' : ''}>
+            <svg class="btn-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72"/><path d="m14 7 3 3"/><path d="M5 6v4"/><path d="M19 14v4"/><path d="M10 2v2"/><path d="M7 8H3"/><path d="M21 16h-4"/><path d="M11 3H9"/></svg>
+            Auto-fill by difficulty
+          </button>
         </div>
       </div>
       <div class="matrix-wrap">
@@ -972,7 +1090,10 @@ const stepRenderers = {
         </div>
         <div style="display:flex;gap:8px;align-items:center">
           <span class="pill ${currentTotal === totalSlots ? 'good' : 'warn'}">${currentTotal} / ${totalSlots} slots used</span>
-          <button class="btn btn-sm btn-accent" data-act="auto-fill-allocation">⚡ Auto-fill by difficulty</button>
+          <button type="button" class="btn btn-sm btn-autofill" data-act="auto-fill-allocation" ${(!cfg.classes.length || !cfg.subjects.length || totalSlots <= 0) ? 'disabled title="Add classes, subjects and teaching periods first"' : ''}>
+            <svg class="btn-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72"/><path d="m14 7 3 3"/><path d="M5 6v4"/><path d="M19 14v4"/><path d="M10 2v2"/><path d="M7 8H3"/><path d="M21 16h-4"/><path d="M11 3H9"/></svg>
+            Auto-fill by difficulty
+          </button>
         </div>
       </div>
       <div class="matrix-wrap">
@@ -1053,6 +1174,89 @@ const stepRenderers = {
           <option value="false" ${!p.balanceTeacherDays ? 'selected' : ''}>No — let it fall where it may</option>
         </select>
       </label>
+    </div>`
+  },
+
+  review: () => {
+    const r = state.review
+    if (!r) {
+      return `<div class="card"><p class="muted">Checking the configuration. Please wait…</p></div>`
+    }
+    const classes = r.classes || []
+    const conflicts = r.conflicts || []
+    const missing = r.missingAssignments || []
+    const qualWarnings = r.qualificationWarnings || []
+    const configErrors = (state.readiness.configurationErrors || []).map(e => e.message || e)
+    const conflictMessages = (state.readiness.schedulingConflicts || []).map(e => e.message || e)
+    return `
+    <div class="card">
+      <h4>Selected classes (${classes.length})</h4>
+      <p class="muted" style="margin-bottom:10px">All selected classes are generated together in one scheduling run.</p>
+      <div class="chip-set">
+        ${classes.length ? classes.map(c => `<span class="chip" style="cursor:default;">${esc(c.name)}${c.section ? ` (${esc(c.section)})` : ''} · ${c.subjects.length} subject${c.subjects.length === 1 ? '' : 's'} · ${c.totalPeriods}/${c.availableSlots} periods</span>`).join('') : '<span class="muted">No classes selected yet.</span>'}
+      </div>
+    </div>
+
+    <div class="card">
+      <h4>Subjects and teachers for each class</h4>
+      <p class="muted" style="margin-bottom:12px">Retrieved from school records. Check each subject and fix any missing or wrong teacher before generation.</p>
+      ${classes.length ? classes.map(c => `
+        <div style="margin-bottom:16px">
+          <strong>${esc(c.name)}${c.section ? ` (${esc(c.section)})` : ''}</strong>
+          ${c.subjects.length ? `
+          <div class="matrix-wrap" style="margin-top:6px">
+            <table class="matrix">
+              <thead><tr><th>Subject</th><th>Periods / week</th><th>Assigned teacher</th><th>Status</th></tr></thead>
+              <tbody>
+                ${c.subjects.map(s => {
+                  const selectedId = s.teacherIds && s.teacherIds.length
+                    ? s.teacherIds[0]
+                    : (s.assignedTeachers && s.assignedTeachers[0] ? s.assignedTeachers[0].id : '')
+                  const options = []
+                  if (selectedId && !(s.candidates || []).some(t => String(t.id) === String(selectedId))) {
+                    const pinned = state.config.teachers.find(t => String(t.id) === String(selectedId))
+                    options.push(`<option value="${esc(selectedId)}" selected>${esc(pinned ? pinned.name : selectedId)} (not qualified)</option>`)
+                  }
+                  if (!selectedId) options.push('<option value="">Select qualified teacher</option>')
+                  for (const t of (s.candidates || [])) {
+                    options.push(`<option value="${esc(t.id)}" ${String(t.id) === String(selectedId) ? 'selected' : ''}>${esc(t.name)}</option>`)
+                  }
+                  const status = s.status === 'assigned'
+                    ? '<span class="pill good">Assigned</span>'
+                    : s.status === 'auto'
+                      ? '<span class="pill good">Auto: qualified teacher</span>'
+                      : s.status === 'needs-selection'
+                        ? '<span class="pill warn">Choose a teacher</span>'
+                        : '<span class="pill bad">Missing teacher</span>'
+                  return `<tr>
+                    <th>${esc(s.subjectName)}</th>
+                    <td class="num">${s.periodsPerWeek}</td>
+                    <td><select data-review-teacher="${esc(c.id)}::${esc(s.subjectId)}" style="max-width:220px">${options.join('')}</select></td>
+                    <td>${status}${s.unqualifiedTeachers && s.unqualifiedTeachers.length ? `<div class="muted" style="font-size:11px;color:#b91c1c">Not qualified: ${esc(s.unqualifiedTeachers.map(t => t.name).join(', '))}</div>` : ''}</td>
+                  </tr>`
+                }).join('')}
+              </tbody>
+            </table>
+          </div>` : '<p class="muted" style="margin-top:4px">No subjects assigned to this class yet.</p>'}
+          ${c.overCapacity ? `<div class="step-error-banner" style="margin-top:6px"><strong>Too many periods:</strong> ${c.totalPeriods} periods needed but only ${c.availableSlots} slots exist.</div>` : ''}
+        </div>`).join('') : '<p class="muted">Select classes, subjects and teachers first.</p>'}
+    </div>
+
+    <div class="card">
+      <h4>Missing teacher assignments (${missing.length})</h4>
+      ${missing.length ? `<ul style="margin:6px 0 0 18px">${missing.map(m => `<li style="margin-bottom:4px">${esc(m.message)}</li>`).join('')}</ul>` : '<p class="muted" style="margin:4px 0 0">No missing teacher assignments.</p>'}
+      <h4 style="margin-top:14px">Teacher qualification warnings (${qualWarnings.length})</h4>
+      ${qualWarnings.length ? `<ul style="margin:6px 0 0 18px">${qualWarnings.map(w => `<li style="margin-bottom:4px;color:#b91c1c">${esc(w.message)}</li>`).join('')}</ul>` : '<p class="muted" style="margin:4px 0 0">No qualification warnings.</p>'}
+    </div>
+
+    <div class="card">
+      <h4>Scheduling conflicts (${Math.max(conflicts.length, conflictMessages.length)})</h4>
+      ${conflicts.length ? conflicts.map(d => `<div class="issue hard" style="margin-bottom:6px"><span class="tag">conflict</span><span>${esc(d.message)}</span></div>`).join('') : (conflictMessages.length ? conflictMessages.map(m => `<div class="issue hard" style="margin-bottom:6px"><span class="tag">conflict</span><span>${esc(m)}</span></div>`).join('') : '<p class="muted" style="margin:4px 0 0">No scheduling conflicts found.</p>')}
+      ${configErrors.length ? `<h4 style="margin-top:12px">Configuration errors (${configErrors.length})</h4><ul style="margin:6px 0 0 18px">${configErrors.map(m => `<li style="margin-bottom:4px">${esc(m)}</li>`).join('')}</ul>` : ''}
+      <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="btn btn-sm" data-act="goto-step" data-index="${stepIndex('teachers')}">Fix teachers &amp; qualifications</button>
+        <button type="button" class="btn btn-sm" data-act="goto-step" data-index="${stepIndex('curriculum')}">Fix curriculum</button>
+      </div>
     </div>`
   }
 }
@@ -1158,6 +1362,8 @@ function renderOverviewStrip(doc) {
     <div class="tt-ov-item"><span class="tt-ov-label">Classes</span><span class="tt-ov-val">${ov.totalClasses ?? doc.config.classes.length}</span></div>
     <div class="tt-ov-item"><span class="tt-ov-label">Sections</span><span class="tt-ov-val">${ov.totalSections ?? doc.config.classes.length}</span></div>
     <div class="tt-ov-item"><span class="tt-ov-label">Teachers</span><span class="tt-ov-val">${ov.totalTeachers ?? doc.config.teachers.length}</span></div>
+    <div class="tt-ov-item"><span class="tt-ov-label">Generated classes</span><span class="tt-ov-val">${ov.generatedClasses ?? 0} / ${ov.totalClasses ?? doc.config.classes.length}</span></div>
+    <div class="tt-ov-item"><span class="tt-ov-label">Failed classes</span><span class="tt-ov-val">${ov.failedClasses ?? 0}</span></div>
     <div class="tt-ov-item"><span class="tt-ov-label">Scheduled</span><span class="tt-ov-val">${ov.totalScheduledPeriods ?? 0} / ${ov.totalRequiredPeriods ?? 0}</span></div>
     <div class="tt-ov-item"><span class="tt-ov-label">Unscheduled</span><span class="tt-ov-val">${ov.unscheduledPeriods ?? 0}</span></div>
     <div class="tt-ov-item"><span class="tt-ov-label">Hard violations</span><span class="tt-ov-val">${ov.hardViolations ?? 0}</span></div>
@@ -1203,7 +1409,9 @@ function renderTable() {
     const allChip = `<button class="chip ${state.activeClassId === '__all__' ? 'on' : ''}" data-act="pick-class" data-id="__all__">All Classes (${cfg.classes.length})</button>`
     picker.innerHTML = allChip + cfg.classes.map(c => {
       const label = c.section ? `${esc(c.name)} (${esc(c.section)})` : esc(c.name)
-      return `<button class="chip ${c.id === state.activeClassId ? 'on' : ''}" data-act="pick-class" data-id="${esc(c.id)}">${label}</button>`
+      const summary = (doc.classSummaries || []).find(s => String(s.id) === String(c.id))
+      const mark = summary ? (summary.failed ? ' ⚠' : (summary.generated ? ' ✓' : '')) : ''
+      return `<button class="chip ${c.id === state.activeClassId ? 'on' : ''}" data-act="pick-class" data-id="${esc(c.id)}" title="${summary ? `${summary.scheduledPeriods}/${summary.requiredPeriods} periods scheduled` : ''}">${label}${mark}</button>`
     }).join('')
   } else {
     picker.innerHTML = cfg.teachers.map(t =>
@@ -1577,10 +1785,13 @@ function findTeacherCell(teacherId, day, column) {
 
 function renderReport() {
   const v = (state.doc && state.doc.validation) || { hard: [], soft: [] }
+  const diagnostics = (state.doc && state.doc.report && Array.isArray(state.doc.report.diagnostics))
+    ? state.doc.report.diagnostics : []
+  const failedClasses = ((state.doc && state.doc.classSummaries) || []).filter(c => c.failed)
   const el = document.getElementById('report')
   const cornerEl = document.getElementById('corner-error-panel')
 
-  const totalErrors = v.hard.length + v.soft.length
+  const totalErrors = v.hard.length + v.soft.length + diagnostics.length + failedClasses.length
 
   if (!totalErrors) {
     if (el) el.innerHTML = '<p class="none">No problems found. The timetable is clean.</p>'
@@ -1594,8 +1805,18 @@ function renderReport() {
       <span>${esc(issue.message)}</span>
       <button class="btn btn-sm" style="margin-left:auto" data-act="jump-to-error" data-error-kind="${kind}" data-error-idx="${idx}">🎯 Go to Error</button>
     </div>`
+  const diagnosticRows = diagnostics.map(d => `
+    <div class="issue hard">
+      <span class="tag">conflict</span>
+      <span>${esc(d.message)}${d.suggestedAction ? `<br><small class="muted">${esc(d.suggestedAction)}</small>` : ''}</span>
+    </div>`).join('')
+  const failedRows = failedClasses.map(c => `
+    <div class="issue hard">
+      <span class="tag">class</span>
+      <span>Class "${esc(c.label || c.name)}" could not be fully scheduled (${c.scheduledPeriods}/${c.requiredPeriods} periods).</span>
+    </div>`).join('')
   if (el) {
-    el.innerHTML =
+    el.innerHTML = failedRows + diagnosticRows +
       v.hard.map((i, idx) => row(i, 'hard', idx)).join('') +
       v.soft.map((i, idx) => row(i, 'soft', idx)).join('')
   }
@@ -1617,6 +1838,14 @@ function renderReport() {
       </div>
       ${state.cornerErrorMinimized ? '' : `
       <div class="corner-error-body">
+        ${failedClasses.map(c => `
+          <div class="corner-error-item hard">
+            <span class="msg"><b>Class:</b> ${esc(c.label || c.name)} — ${c.scheduledPeriods}/${c.requiredPeriods} periods scheduled</span>
+          </div>`).join('')}
+        ${diagnostics.map(d => `
+          <div class="corner-error-item hard">
+            <span class="msg"><b>Conflict:</b> ${esc(d.message)}</span>
+          </div>`).join('')}
         ${v.hard.map((i, idx) => `
           <div class="corner-error-item hard">
             <span class="msg"><b>Error:</b> ${esc(i.message)}</span>
@@ -1792,13 +2021,27 @@ function renderModalTeacher() {
   if (placeBtn) placeBtn.disabled = !m.teacherId
 }
 
-function showModal(html) {
+/**
+ * Open a modal. Both showModal(html) and showModal(title, html) are supported;
+ * the two-argument form is used by the lifecycle dialogs so the title is never
+ * mistaken for the body.
+ */
+function showModal(titleOrHtml, maybeHtml) {
+  const hasTitle = typeof maybeHtml === 'string'
+  const title = hasTitle ? titleOrHtml : ''
+  const html = hasTitle ? maybeHtml : titleOrHtml
   const back = document.createElement('div')
   back.className = 'modal-back'
-  back.innerHTML = `<div class="modal">${html}</div>`
+  back.innerHTML = `<div class="modal" role="dialog" aria-modal="true">
+    ${title ? `<div class="modal-head"><h3>${esc(title)}</h3><button type="button" class="modal-x" id="modalCloseX" aria-label="Close">✕</button></div>` : ''}
+    <div class="modal-body">${html}</div>
+  </div>`
   back.addEventListener('click', e => { if (e.target === back) closeModal() })
   document.body.appendChild(back)
   state.modalBack = back
+  const closeX = back.querySelector('#modalCloseX')
+  if (closeX) closeX.onclick = closeModal
+  return back
 }
 
 function closeModal() {
@@ -1836,12 +2079,18 @@ async function doGenerate() {
     } else {
       state.activeClassId = res.timetable.config.classes.length ? res.timetable.config.classes[0].id : null
     }
+    state.activeTeacherId = UI.pickActiveTeacherId
+      ? UI.pickActiveTeacherId(res.timetable, state.activeTeacherId)
+      : ((res.timetable.config.teachers[0] && res.timetable.config.teachers[0].id) || null)
     if (report.ok) {
-      toast(`Timetable generated in ${report.stats.generationMs}ms.`, 'good')
+      const count = res.timetable.config.classes.length
+      toast(`${count} class timetable${count === 1 ? '' : 's'} generated in ${report.stats.generationMs}ms.`, 'good')
     } else {
-      const first = (report.diagnostics && report.diagnostics[0] && report.diagnostics[0].message)
+      const diags = report.diagnostics || []
+      const first = (diags[0] && diags[0].message)
         || 'The generator could not place every lesson.'
-      toast(first, 'bad')
+      const count = diags.length
+      toast(`Could not generate a valid timetable (${count} conflict${count === 1 ? '' : 's'}): ${first}`, 'bad')
     }
     showScreen('table')
     renderTable()
@@ -1875,12 +2124,18 @@ async function openDoc(id, mode) {
     }))
   }
 
+  await fetchSchoolData()
+  if (mode === 'edit' && (!state.config.subjects || !state.config.subjects.length)) {
+    importSchoolData(false)
+  }
   if (res.timetable.config.classes.length > 1) {
     state.activeClassId = '__all__'
   } else {
     state.activeClassId = res.timetable.config.classes.length ? res.timetable.config.classes[0].id : null
   }
-  state.activeTeacherId = res.timetable.config.teachers.length ? res.timetable.config.teachers[0].id : null
+  state.activeTeacherId = UI.pickActiveTeacherId
+    ? UI.pickActiveTeacherId(res.timetable, state.activeTeacherId)
+    : ((res.timetable.config.teachers[0] && res.timetable.config.teachers[0].id) || null)
   state.view = 'classes'
   if (mode === 'edit') {
     state.step = 0
@@ -1894,13 +2149,19 @@ async function openDoc(id, mode) {
 
 /* --------------------------------------------------------------- screens -- */
 
+function scrollAppTop() {
+  window.scrollTo(0, 0)
+  const main = document.querySelector('.tt-main')
+  if (main) main.scrollTop = 0
+}
+
 function showScreen(name) {
   state.screen = name
   document.getElementById('screen-list').hidden = name !== 'list'
   document.getElementById('screen-wizard').hidden = name !== 'wizard'
   document.getElementById('screen-table').hidden = name !== 'table'
   document.getElementById('screen-error').hidden = name !== 'error'
-  window.scrollTo(0, 0)
+  scrollAppTop()
 }
 
 function updateTheme(theme, persist) {
@@ -1959,6 +2220,17 @@ function handleFormInput(e) {
     }
     return
   }
+  if (el.dataset.reviewTeacher) {
+    const [classId, subjectId] = el.dataset.reviewTeacher.split('::')
+    let row = state.config.curriculum.find(r => String(r.classId) === String(classId) && String(r.subjectId) === String(subjectId))
+    if (!row) {
+      row = { id: uid('req'), classId, subjectId, periodsPerWeek: 0, teacherIds: [] }
+      state.config.curriculum.push(row)
+    }
+    row.teacherIds = el.value ? [el.value] : []
+    scheduleCheck()
+    return
+  }
   if (el.dataset.curriculum && el.dataset.field) {
     const [classId, subjectId] = el.dataset.curriculum.split('::')
     let row = state.config.curriculum.find(r => r.classId === classId && r.subjectId === subjectId)
@@ -1966,7 +2238,17 @@ function handleFormInput(e) {
       row = { id: uid('req'), classId, subjectId, periodsPerWeek: 0, teacherIds: [] }
       state.config.curriculum.push(row)
     }
-    if (el.dataset.field === 'periodsPerWeek') row.periodsPerWeek = readValue(el)
+    if (el.dataset.field === 'periodsPerWeek') {
+      row.periodsPerWeek = readValue(el)
+      const rawClass = rawDbId(classId, 'class_')
+      const realSubject = state.schoolData && state.schoolData.subjects.some(s => String(s.id) === String(subjectId))
+      if (rawClass && realSubject && row.periodsPerWeek > 0) {
+        api('/school-data/class-subjects', {
+          method: 'POST',
+          body: { classId: rawClass, subjectId, periodsPerWeek: row.periodsPerWeek }
+        }).catch(err => toast(`Could not save weekly requirement: ${err.message}`, 'bad'))
+      }
+    }
     if (el.dataset.field === 'teacherId') row.teacherIds = el.value ? [el.value] : []
     scheduleCheck()
     return
@@ -2130,11 +2412,12 @@ document.addEventListener('click', async e => {
     case 'goto-step':
       state.step = Number(el.dataset.index)
       renderWizard()
-      window.scrollTo({ top: 0, behavior: 'smooth' })
+      if (state.meta.steps[state.step] && state.meta.steps[state.step].id === 'review') runCheck()
+      scrollAppTop()
       return
 
     case 'prev':
-      if (state.step > 0) { state.step--; renderWizard(); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+      if (state.step > 0) { state.step--; renderWizard(); scrollAppTop() }
       return
 
     case 'next':
@@ -2145,12 +2428,13 @@ document.addEventListener('click', async e => {
           const msg = errs[0].message || errs[0]
           toast(`Please resolve errors in "${curStep.title}" first: ${msg}`, 'bad')
           renderWizard()
-          window.scrollTo({ top: 0, behavior: 'smooth' })
+          scrollAppTop()
           return
         }
         state.step++
         renderWizard()
-        window.scrollTo({ top: 0, behavior: 'smooth' })
+        if (state.meta.steps[state.step] && state.meta.steps[state.step].id === 'review') runCheck()
+        scrollAppTop()
       }
       return
 
@@ -2427,9 +2711,9 @@ document.addEventListener('click', async e => {
       const matchId = dbId ? `teacher_${dbId}` : null
 
       const idx = cfg.teachers.findIndex(t =>
-        (matchId && t.id === matchId) ||
-        (dbId && String(t.id) === dbId) ||
-        (t.name.trim().toLowerCase() === name.trim().toLowerCase())
+        dbId
+          ? (t.id === matchId || String(t.id) === dbId)
+          : (t.name.trim().toLowerCase() === name.trim().toLowerCase())
       )
 
       if (idx >= 0) {
@@ -2460,10 +2744,10 @@ document.addEventListener('click', async e => {
       const matchId = dbId ? `class_${dbId}` : null
 
       const idx = cfg.classes.findIndex(c =>
-        (matchId && c.id === matchId) ||
-        (dbId && String(c.id) === dbId) ||
-        (c.name.trim().toLowerCase() === name.trim().toLowerCase() &&
-         (c.section || '').trim().toLowerCase() === section.trim().toLowerCase())
+        dbId
+          ? (c.id === matchId || String(c.id) === dbId)
+          : (c.name.trim().toLowerCase() === name.trim().toLowerCase() &&
+             (c.section || '').trim().toLowerCase() === section.trim().toLowerCase())
       )
 
       if (idx >= 0) {
@@ -2483,6 +2767,8 @@ document.addEventListener('click', async e => {
       // Ensure any orphaned curriculum rows are pruned
       const validClassIds = new Set(cfg.classes.map(c => c.id))
       cfg.curriculum = cfg.curriculum.filter(r => validClassIds.has(r.classId))
+      // Retrieve the newly selected class's subjects and qualified teachers from school records.
+      if (state.schoolData) importSchoolData(false)
       renderWizard()
       scheduleCheck()
       return
@@ -2494,92 +2780,37 @@ document.addEventListener('click', async e => {
       renderWizard(); scheduleCheck()
       return
 
-    case 'auto-fill-curriculum': {
-      if (!cfg.classes.length || !cfg.subjects.length) {
-        toast('Select classes and subjects first', 'warn')
-        return
-      }
-      const totalSlots = cfg.days.length * cfg.periodCount
-      
-      // Use difficulty-based allocation
-      const subjectsWithMin = cfg.subjects.map(s => ({
-        ...s,
-        minPerWeek: s.minPerWeek || 0,
-        maxPerWeek: s.maxPerWeek || totalSlots,
-        locked: false,
-        manualCount: null
-      }))
-      
-      // Simple client-side allocation (in production, this would call the API)
-      const allocations = allocateDifficultyBased(subjectsWithMin, totalSlots)
-      
-      if (allocations.error) {
-        toast(allocations.error, 'bad')
-        return
-      }
-
-      for (const cls of cfg.classes) {
-        allocations.allocations.forEach(s => {
-          let row = cfg.curriculum.find(r => r.classId === cls.id && r.subjectId === s.id)
-          if (row) {
-            row.periodsPerWeek = s.allocated
-          } else {
-            cfg.curriculum.push({
-              id: uid('req'),
-              classId: cls.id,
-              subjectId: s.id,
-              periodsPerWeek: s.allocated,
-              teacherIds: []
-            })
-          }
-        })
-      }
-      
-      toast(`Auto-filled ${allocations.changes.length} adjustments based on difficulty`, 'good')
-      renderWizard(); scheduleCheck()
-      return
-    }
-
+    case 'auto-fill-curriculum':
     case 'auto-fill-allocation': {
       if (!cfg.classes.length || !cfg.subjects.length) {
         toast('Select classes and subjects first', 'warn')
         return
       }
-      const totalSlots = cfg.days.length * cfg.periodCount
-
-      const subjectsWithMin = cfg.subjects.map(s => ({
-        ...s,
-        minPerWeek: s.minPerWeek || 0,
-        maxPerWeek: s.maxPerWeek || totalSlots,
-        locked: s.locked || false,
-        manualCount: null
-      }))
-
-      const allocations = allocateDifficultyBased(subjectsWithMin, totalSlots)
-
-      if (allocations.error) {
-        toast(allocations.error, 'bad')
-        return
+      if (el.disabled) return
+      const originalHtml = el.innerHTML
+      el.disabled = true
+      el.setAttribute('aria-busy', 'true')
+      el.innerHTML = '<span class="btn-spinner" aria-hidden="true"></span> Auto-filling…'
+      try {
+        const doc = await ensureDoc()
+        const res = await api(`/timetables/${doc.id}/auto-fill`, { method: 'POST', body: {} })
+        state.doc = res.timetable
+        state.docId = res.timetable.id
+        state.config = JSON.parse(JSON.stringify(res.timetable.config))
+        if (res.review) state.review = res.review
+        toast(`Auto-filled curriculum for ${state.config.classes.length} class${state.config.classes.length === 1 ? '' : 'es'} within teacher capacity.`, 'good')
+        renderWizard()
+        scheduleCheck()
+      } catch (err) {
+        const diags = (err.payload && Array.isArray(err.payload.diagnostics)) ? err.payload.diagnostics : []
+        const detail = diags.length ? ` ${diags[0].message || ''}` : ''
+        toast(`${err.message}${detail}`, 'bad')
+        if (el.isConnected) {
+          el.disabled = false
+          el.removeAttribute('aria-busy')
+          el.innerHTML = originalHtml
+        }
       }
-
-      for (const cls of cfg.classes) {
-        allocations.allocations.forEach(s => {
-          cfg.curriculum = cfg.curriculum.filter(r => !(r.classId === cls.id && r.subjectId === s.id))
-          if (s.allocated > 0) {
-            cfg.curriculum.push({
-              id: uid('req'),
-              classId: cls.id,
-              subjectId: s.id,
-              periodsPerWeek: s.allocated,
-              teacherIds: []
-            })
-          }
-        })
-      }
-
-      toast('Auto-filled allocation by difficulty', 'good')
-      renderWizard()
-      scheduleCheck()
       return
     }
 
@@ -2597,8 +2828,74 @@ document.addEventListener('click', async e => {
       return
     }
 
+    case 'reload-school-data': {
+      await fetchSchoolData(true)
+      importSchoolData(true)
+      renderWizard(); scheduleCheck()
+      return
+    }
+    case 'create-school-subject': {
+      const nameEl = document.getElementById('school-subject-name')
+      const codeEl = document.getElementById('school-subject-code')
+      const diffEl = document.getElementById('school-subject-difficulty')
+      const name = nameEl ? nameEl.value.trim() : ''
+      if (!name) { toast('Enter the subject name.', 'bad'); return }
+      try {
+        await api('/school-data/subjects', {
+          method: 'POST',
+          body: { name, code: codeEl ? codeEl.value.trim() : '', difficulty: diffEl ? diffEl.value : 'medium' }
+        })
+        await fetchSchoolData(true)
+        importSchoolData(false)
+        toast(`Subject "${name}" added to the school subject database.`, 'good')
+        renderWizard(); scheduleCheck()
+      } catch (err) { toast(err.message, 'bad') }
+      return
+    }
+    case 'delete-school-subject': {
+      const name = el.dataset.name || 'this subject'
+      try {
+        await api(`/school-data/subjects/${encodeURIComponent(el.dataset.id)}`, { method: 'DELETE' })
+        await fetchSchoolData(true)
+        importSchoolData(false)
+        toast(`Subject "${name}" removed from the school subject database.`, 'good')
+        renderWizard(); scheduleCheck()
+      } catch (err) { toast(err.message, 'bad') }
+      return
+    }
+    case 'create-school-room': {
+      const nameEl = document.getElementById('school-room-name')
+      const kindEl = document.getElementById('school-room-kind')
+      const capEl = document.getElementById('school-room-capacity')
+      const name = nameEl ? nameEl.value.trim() : ''
+      if (!name) { toast('Enter the room name.', 'bad'); return }
+      try {
+        const capacity = capEl && capEl.value !== '' ? Number(capEl.value) : null
+        await api('/school-data/rooms', {
+          method: 'POST',
+          body: { name, kind: kindEl ? kindEl.value : 'classroom', capacity }
+        })
+        await fetchSchoolData(true)
+        importSchoolData(false)
+        toast(`Room "${name}" added to the school room master.`, 'good')
+        renderWizard(); scheduleCheck()
+      } catch (err) { toast(err.message, 'bad') }
+      return
+    }
+    case 'delete-school-room': {
+      const name = el.dataset.name || 'this room'
+      try {
+        await api(`/school-data/rooms/${encodeURIComponent(el.dataset.id)}`, { method: 'DELETE' })
+        await fetchSchoolData(true)
+        importSchoolData(false)
+        toast(`Room "${name}" removed from the school room master.`, 'good')
+        renderWizard(); scheduleCheck()
+      } catch (err) { toast(err.message, 'bad') }
+      return
+    }
+
     case 'add-subject':
-      cfg.subjects.push({ id: uid('subject'), name: `Subject ${cfg.subjects.length + 1}`, difficult: 'medium', roomId: null })
+      cfg.subjects.push({ id: uid('subject'), name: '', difficult: 'medium', roomId: null, minPerWeek: 0, maxPerWeek: null, locked: false })
       renderWizard(); scheduleCheck()
       return
     case 'del-subject':
@@ -2608,7 +2905,7 @@ document.addEventListener('click', async e => {
       renderWizard(); scheduleCheck()
       return
     case 'add-room':
-      cfg.rooms.push({ id: uid('room'), name: `Room ${cfg.rooms.length + 1}` })
+      cfg.rooms.push({ id: uid('room'), name: '', kind: 'classroom', capacity: null, unavailableSlots: [] })
       renderWizard(); scheduleCheck()
       return
     case 'del-room':
@@ -2629,7 +2926,18 @@ document.addEventListener('click', async e => {
       const t = cfg.teachers.find(x => x.id === el.dataset.teacher)
       if (!t) return
       const i = t.subjectIds.indexOf(el.dataset.subject)
+      const adding = i < 0
       if (i >= 0) t.subjectIds.splice(i, 1); else t.subjectIds.push(el.dataset.subject)
+      // Persist the qualification when both the teacher and subject are real school records.
+      const rawTeacher = rawDbId(t.id, 'teacher_')
+      const realSubject = state.schoolData && state.schoolData.subjects.some(s => String(s.id) === String(el.dataset.subject))
+      if (rawTeacher && realSubject) {
+        const subjectId = el.dataset.subject
+        const req = adding
+          ? api('/school-data/qualifications', { method: 'POST', body: { teacherId: rawTeacher, subjectId } })
+          : api(`/school-data/qualifications?teacherId=${encodeURIComponent(rawTeacher)}&subjectId=${encodeURIComponent(subjectId)}`, { method: 'DELETE' })
+        req.then(() => fetchSchoolData(true)).catch(err => toast(`Could not save teacher qualification: ${err.message}`, 'bad'))
+      }
       renderWizard(); scheduleCheck()
       return
     }
@@ -3049,20 +3357,22 @@ document.getElementById('view-switch').addEventListener('click', e => {
   renderTable()
 })
 
-document.getElementById('btn-new').addEventListener('click', () => {
+document.getElementById('btn-new').addEventListener('click', async () => {
   state.config = JSON.parse(JSON.stringify(state.meta.defaults))
   state.step = 0
   state.visitedSteps = new Set([0])
   state.generateClicked = false
   state.docId = null
   state.doc = null
+  await fetchSchoolData()
+  importSchoolData(false)
   showScreen('wizard')
   renderWizard()
   runCheck()
 })
 
 document.getElementById('btn-prev').addEventListener('click', () => {
-  if (state.step > 0) { state.step--; renderWizard(); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  if (state.step > 0) { state.step--; renderWizard(); scrollAppTop() }
 })
 
 document.getElementById('btn-next').addEventListener('click', () => {
@@ -3072,13 +3382,14 @@ document.getElementById('btn-next').addEventListener('click', () => {
     const msg = errs[0].message || errs[0]
     toast(`Please fix the errors in "${currentStep.title}" before proceeding: ${msg}`, 'bad')
     renderWizard()
-    window.scrollTo({ top: 0, behavior: 'smooth' })
+    scrollAppTop()
     return
   }
   if (state.step < state.meta.steps.length - 1) {
     state.step++
     renderWizard()
-    window.scrollTo({ top: 0, behavior: 'smooth' })
+    if (state.meta.steps[state.step] && state.meta.steps[state.step].id === 'review') runCheck()
+    scrollAppTop()
   }
 })
 
@@ -3115,30 +3426,108 @@ document.getElementById('btn-cancel-to-table')?.addEventListener('click', return
 
 document.getElementById('btn-regenerate').addEventListener('click', doGenerate)
 
+function refreshTimetableViews(doc) {
+  state.doc = doc
+  state.config = JSON.parse(JSON.stringify(doc.config || state.config))
+  state.activeTeacherId = UI.pickActiveTeacherId
+    ? UI.pickActiveTeacherId(doc, state.activeTeacherId)
+    : ((doc.config && doc.config.teachers[0] && doc.config.teachers[0].id) || null)
+  if (state.screen === 'table') renderTable()
+  renderReadiness()
+}
+
 document.getElementById('btn-regen-selected')?.addEventListener('click', () => {
   if (!state.doc || !state.doc.config) return
   const classes = state.doc.config.classes || []
-  const bodyHtml = `
-    <p style="margin-bottom:12px;font-size:13px;color:var(--muted);">Select classes to regenerate. All other classes and locked periods stay unchanged.</p>
-    <div style="display:flex;flex-direction:column;gap:8px;max-height:260px;overflow-y:auto;margin-bottom:16px;">
-      ${classes.map(c => `<label style="display:flex;align-items:center;gap:8px;font-size:14px;"><input type="checkbox" class="regen-cls-cb" value="${esc(c.id)}"> ${esc(c.name)}${c.section ? ` (${esc(c.section)})` : ''}</label>`).join('')}
-    </div>
-    <div style="display:flex;justify-content:flex-end;gap:8px;">
-      <button type="button" class="btn" id="regenCancelBtn">Cancel</button>
-      <button type="button" class="btn btn-primary" id="regenRunBtn">Regenerate selected</button>
-    </div>`
-  const back = showModal('Regenerate selected classes', bodyHtml)
+  const markup = UI.regenerateClassesMarkup
+    ? UI.regenerateClassesMarkup(classes)
+    : `<p class="muted">Class selection is unavailable.</p>`
+  const back = showModal('Regenerate selected classes', markup)
+  const selectedIds = () => [...back.querySelectorAll('.regen-cls-cb:checked')].map(cb => cb.value)
+  const confirmation = back.querySelector('#regenConfirmation')
+  const resultBox = back.querySelector('#regenResult')
+  const reviewBtn = back.querySelector('#regenReviewBtn')
+
   back.querySelector('#regenCancelBtn').onclick = closeModal
-  back.querySelector('#regenRunBtn').onclick = async () => {
-    const classIds = [...back.querySelectorAll('.regen-cls-cb:checked')].map(cb => cb.value)
+  back.querySelector('#regenSelectAll').onclick = () => {
+    back.querySelectorAll('.regen-cls-cb').forEach(cb => { cb.checked = true })
+  }
+  back.querySelector('#regenClear').onclick = () => {
+    back.querySelectorAll('.regen-cls-cb').forEach(cb => { cb.checked = false })
+    confirmation.hidden = true
+    confirmation.innerHTML = ''
+  }
+
+  reviewBtn.onclick = () => {
+    const classIds = selectedIds()
     if (!classIds.length) { toast('Select at least one class.', 'bad'); return }
-    closeModal()
-    try {
-      const res = await api(`/timetables/${state.docId}/regenerate-classes`, { method: 'POST', body: { classIds } })
-      state.doc = res.timetable
-      renderTable()
-      toast('Selected classes regenerated.', 'good')
-    } catch (err) { toast(err.message, 'bad') }
+    resultBox.hidden = true
+    resultBox.innerHTML = ''
+    confirmation.hidden = false
+    const names = classes
+      .filter(c => classIds.includes(String(c.id)))
+      .map(c => UI.classLabel ? UI.classLabel(c) : c.name)
+      .join(', ')
+    confirmation.innerHTML = `
+      <div style="border:1px solid #f59e0b;background:#fffbeb;border-radius:8px;padding:12px;">
+        <strong>Regenerate ${classIds.length} class${classIds.length === 1 ? '' : 'es'}?</strong>
+        <p style="margin:4px 0 10px;font-size:12.5px;color:var(--muted);">${esc(names)}</p>
+        <p style="margin:0 0 10px;font-size:12.5px;">
+          Other classes and locked assignments will not change. The complete timetable must still pass validation.
+        </p>
+        <div style="display:flex;gap:8px;justify-content:flex-end;">
+          <button type="button" class="btn btn-sm" id="regenKeepSelection">Back to selection</button>
+          <button type="button" class="btn btn-sm btn-primary" id="regenConfirmBtn">Confirm regeneration</button>
+        </div>
+      </div>`
+    confirmation.querySelector('#regenKeepSelection').onclick = () => {
+      confirmation.hidden = true
+      confirmation.innerHTML = ''
+    }
+    confirmation.querySelector('#regenConfirmBtn').onclick = async (event) => {
+      const runBtn = event.currentTarget
+      runBtn.disabled = true
+      runBtn.textContent = 'Regenerating…'
+      confirmation.querySelector('#regenKeepSelection').disabled = true
+      try {
+        const res = await api(`/timetables/${state.docId}/regenerate-classes`, {
+          method: 'POST',
+          body: { classIds }
+        })
+        refreshTimetableViews(res.timetable)
+        resultBox.hidden = false
+        if (res.report && res.report.ok === false) {
+          resultBox.innerHTML = `
+            <div class="step-error-banner"><strong>Regeneration did not pass validation</strong>
+              ${UI.conflictMarkup ? UI.conflictMarkup(res.report, 'No conflicts were reported by the validator.') : ''}
+            </div>`
+          toast('Regeneration did not pass validation.', 'bad')
+        } else {
+          const seconds = res.report && res.report.stats && res.report.stats.generationMs
+            ? ` in ${res.report.stats.generationMs}ms` : ''
+          resultBox.innerHTML = `<div class="r-line ok"><span>✓</span><span>${classIds.length} class${classIds.length === 1 ? '' : 'es'} regenerated${esc(seconds)}. All other classes and locks were preserved.</span></div>`
+          toast('Selected classes regenerated.', 'good')
+        }
+        confirmation.hidden = true
+        confirmation.innerHTML = ''
+        reviewBtn.textContent = 'Regenerate more classes'
+      } catch (err) {
+        const payload = err.payload || {}
+        resultBox.hidden = false
+        resultBox.innerHTML = `
+          <div class="step-error-banner">
+            <strong>${esc(err.message || 'Regeneration failed.')}</strong>
+            ${payload.conflicts || payload.report || payload.violations
+              ? (UI.conflictMarkup ? UI.conflictMarkup(payload.report || payload, 'No structured conflicts were returned.') : '')
+              : (payload.errors ? `<ul>${payload.errors.map(e => `<li>${esc(e.message || e)}</li>`).join('')}</ul>` : '')}
+          </div>`
+        toast(err.message || 'Regeneration failed.', 'bad')
+        confirmation.hidden = true
+        confirmation.innerHTML = ''
+        runBtn.disabled = false
+        runBtn.textContent = 'Confirm regeneration'
+      }
+    }
   }
 })
 
@@ -3147,28 +3536,60 @@ document.getElementById('btn-versions')?.addEventListener('click', async () => {
   try {
     const res = await api(`/timetables/${state.docId}/versions`)
     const versions = res.versions || []
-    const listHtml = versions.length
-      ? versions.map(v => `
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px;border:1px solid var(--border);border-radius:10px;margin-bottom:8px;">
-            <div>
-              <div style="font-weight:600;font-size:13px;">${esc(v.label)}</div>
-              <div style="font-size:11px;color:var(--muted);">${esc(v.status)} · ${new Date(v.createdAt).toLocaleString()}</div>
-            </div>
-            <button type="button" class="btn btn-sm restore-ver-btn" data-vid="${esc(v.id)}">Restore</button>
-          </div>`).join('')
-      : '<p class="muted">No saved versions yet. Generate, approve, or publish to create a snapshot.</p>'
-    const back = showModal('Version history', `<div style="max-height:320px;overflow-y:auto;">${listHtml}</div>`)
-    back.querySelectorAll('.restore-ver-btn').forEach(btn => {
-      btn.onclick = async () => {
+    const back = showModal(
+      'Version history',
+      UI.versionHistoryMarkup
+        ? UI.versionHistoryMarkup(versions)
+        : '<p class="muted">Version history is unavailable.</p>'
+    )
+    const body = back.querySelector('.modal-body')
+
+    const bindRestoreButtons = () => {
+      back.querySelectorAll('.restore-ver-btn').forEach(btn => {
+        btn.onclick = () => showRestoreConfirmation(btn.dataset.vid)
+      })
+    }
+
+    const showVersionList = () => {
+      body.innerHTML = UI.versionHistoryMarkup ? UI.versionHistoryMarkup(versions) : ''
+      bindRestoreButtons()
+    }
+
+    const showRestoreConfirmation = (versionId) => {
+      const version = versions.find(v => String(v.id) === String(versionId))
+      const label = version ? (version.label || version.description || versionId) : versionId
+      body.innerHTML = `
+        <div class="restore-confirm" style="padding:4px 2px;">
+          <p style="font-size:13px;">Restore <strong>${esc(label)}</strong> as a new draft?</p>
+          <p class="muted" style="font-size:12.5px;margin-bottom:14px;">
+            The published snapshot will remain unchanged. The current draft will be replaced with this version's schedule.
+          </p>
+          <div id="restoreResult"></div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;">
+            <button type="button" class="btn" id="restoreCancel">Cancel</button>
+            <button type="button" class="btn btn-primary" id="restoreConfirm">Restore as draft</button>
+          </div>
+        </div>`
+      body.querySelector('#restoreCancel').onclick = showVersionList
+      body.querySelector('#restoreConfirm').onclick = async (event) => {
+        const confirmBtn = event.currentTarget
+        confirmBtn.disabled = true
+        confirmBtn.textContent = 'Restoring…'
         try {
-          const out = await api(`/timetables/${state.docId}/versions/${btn.dataset.vid}/restore`, { method: 'POST' })
-          state.doc = out.timetable
-          closeModal()
-          renderTable()
+          const out = await api(`/timetables/${state.docId}/versions/${encodeURIComponent(versionId)}/restore`, { method: 'POST' })
+          refreshTimetableViews(out.timetable)
+          body.querySelector('#restoreResult').innerHTML = `<div class="r-line ok"><span>✓</span><span>Restored as draft. Published snapshot preserved.</span></div>`
           toast('Version restored as draft.', 'good')
-        } catch (err) { toast(err.message, 'bad') }
+        } catch (err) {
+          body.querySelector('#restoreResult').innerHTML = `<div class="r-line err"><span>✕</span><span>${esc(err.message || 'Could not restore version.')}</span></div>`
+          toast(err.message || 'Could not restore version.', 'bad')
+          confirmBtn.disabled = false
+          confirmBtn.textContent = 'Restore as draft'
+        }
       }
-    })
+    }
+
+    bindRestoreButtons()
   } catch (err) { toast(err.message, 'bad') }
 })
 
@@ -3213,6 +3634,7 @@ async function boot() {
     const meta = await api('/meta')
     state.meta = meta
     state.stepIds = meta.steps.map(s => s.id)
+    await fetchSchoolData()
     await renderList()
   } catch (err) {
     if (err.status !== 401 && err.status !== 403) {

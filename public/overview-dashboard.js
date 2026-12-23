@@ -185,7 +185,8 @@
     listEl.innerHTML = unread.map(n => `
       <button type="button" class="eye-notif-item" data-notif-id="${esc(n.id)}"
         ${n.targetTab ? `data-nav-tab="${esc(n.targetTab)}"` : ''}
-        ${n.targetHref ? `data-nav-href="${esc(n.targetHref)}"` : ''}>
+        ${n.targetHref ? `data-nav-href="${esc(n.targetHref)}"` : ''}
+        ${n.id === 'absent-today' ? 'data-nav-absent="1"' : ''}>
         <div class="eye-notif-item-title">${esc(n.title)}</div>
         <div class="eye-notif-item-desc">${esc(n.meta || 'Needs attention')} · Just now</div>
       </button>`).join('');
@@ -355,7 +356,8 @@
             </div>
             <button type="button" class="ov-inbox-btn"
               ${item.targetTab ? `data-nav-tab="${esc(item.targetTab)}"` : ''}
-              ${item.targetHref ? `data-nav-href="${esc(item.targetHref)}"` : ''}>
+              ${item.targetHref ? `data-nav-href="${esc(item.targetHref)}"` : ''}
+              ${item.id === 'absent-today' ? 'data-nav-absent="1"' : ''}>
               ${esc(item.actionLabel)}
             </button>
           </div>`).join('')
@@ -475,6 +477,11 @@
       const tab = target.getAttribute('data-nav-tab');
       const href = target.getAttribute('data-nav-href');
       navigateToTarget(tab, href);
+      if (target.getAttribute('data-nav-absent') === '1') {
+        setTimeout(() => {
+          if (typeof window.applyAbsentTodayFilter === 'function') window.applyAbsentTodayFilter();
+        }, 120);
+      }
     });
   }
 
@@ -647,6 +654,11 @@
         renderNotifications(currentPriorities);
         notifPanel.classList.remove('open');
         navigateToTarget(item.dataset.navTab, item.dataset.navHref);
+        if (item.dataset.navAbsent === '1') {
+          setTimeout(() => {
+            if (typeof window.applyAbsentTodayFilter === 'function') window.applyAbsentTodayFilter();
+          }, 120);
+        }
       });
       if (markAllBtn) {
         markAllBtn.addEventListener('click', (e) => {

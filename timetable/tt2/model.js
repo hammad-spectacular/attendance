@@ -430,6 +430,9 @@ function buildSolverInput(rawConfig, opts = {}) {
     return day >= 0 && period !== undefined ? `${day}|${period}` : null
   }
 
+  const subjectById = new Map(config.subjects.map(s => [String(s.id), s]))
+  const roomById = new Map(config.rooms.map(r => [String(r.id), r]))
+
   const solverInput = {
     days: config.days.slice(),
     periods: periods.map(p => ({ label: p.label, kind: p.kind })),
@@ -437,7 +440,8 @@ function buildSolverInput(rawConfig, opts = {}) {
     subjects: config.subjects.map(s => ({
       id: s.id,
       name: s.name,
-      difficult: s.difficult === 'difficult'
+      difficult: s.difficult === 'difficult',
+      roomId: s.roomId || null
     })),
     teachers: config.teachers.map(t => {
       const busy = busySlots.get(t.id) || new Set()
@@ -463,15 +467,36 @@ function buildSolverInput(rawConfig, opts = {}) {
         })
       }
     }),
-    rooms: config.rooms.map(r => ({ id: r.id, name: r.name })),
+    rooms: config.rooms.map(r => {
+      const unavailable = new Set()
+      for (const slot of r.unavailableSlots || []) {
+        const key = slotKeyFor(slot.day, slot.period)
+        if (key) unavailable.add(key)
+      }
+      return {
+        id: r.id,
+        name: r.name,
+        kind: r.kind || 'classroom',
+        capacity: r.capacity || null,
+        unavailableSlots: [...unavailable].map(key => {
+          const [day, period] = key.split('|')
+          return { day: config.days[Number(day)] ?? Number(day), period: Number(period) }
+        })
+      }
+    }),
     requirements: config.curriculum
       .filter(r => r.periodsPerWeek > 0)
-      .map(r => ({
-        classId: r.classId,
-        subjectId: r.subjectId,
-        periodsPerWeek: r.periodsPerWeek,
-        teacherIds: r.teacherIds.length ? r.teacherIds.slice() : undefined
-      })),
+      .map(r => {
+        const subject = subjectById.get(String(r.subjectId))
+        const roomId = r.roomId || (subject && subject.roomId) || null
+        return {
+          classId: r.classId,
+          subjectId: r.subjectId,
+          periodsPerWeek: r.periodsPerWeek,
+          teacherIds: r.teacherIds.length ? r.teacherIds.slice() : undefined,
+          roomId: roomId && roomById.has(String(roomId)) ? String(roomId) : null
+        }
+      }),
     locks: [],
     preferences: {
       maxSameSubjectPerDay: config.preferences.maxSameSubjectPerDay,

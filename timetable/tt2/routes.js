@@ -22,6 +22,10 @@
 const { generateTimetable } = require('../solver')
 const { validateTimetable } = require('../validator')
 const { STEPS, ALL_DAYS, DIFFICULTIES, defaultConfig, normaliseConfig, validateConfig } = require('./wizard')
+const { createSchoolDataRouter } = require('./school-data-routes')
+const { assessReadiness } = require('./readiness')
+const { buildConfigReview } = require('./review')
+const { allocateMultiClass, applyAllocationToConfig } = require('./allocation')
 const {
   buildPeriods,
   buildDayPeriods,
@@ -198,9 +202,40 @@ function describeDocument(doc) {
         label: v.label,
         status: v.status || 'draft',
         createdAt: v.createdAt,
-        createdBy: v.createdBy || 'admin'
+        createdBy: v.createdBy || 'admin',
+        description: v.description || v.snapshotLabel || v.label || '',
+        snapshotLabel: v.snapshotLabel || null
       }))
     : []
+
+  const classSummaries = config.classes.map(cls => {
+    const grid = (doc.grids && doc.grids[cls.id]) || {}
+    const scheduledPeriods = Object.values(grid).filter(cell => cell && cell.subjectId).length
+    const requiredPeriods = config.curriculum
+      .filter(r => String(r.classId) === String(cls.id))
+      .reduce((sum, r) => sum + (Number(r.periodsPerWeek) || 0), 0)
+    const classHard = validation.hard.filter(issue => {
+      const detail = issue && issue.detail ? issue.detail : {}
+      if (detail.classId !== undefined && String(detail.classId) === String(cls.id)) return true
+      return false
+    })
+    const missing = Math.max(0, requiredPeriods - scheduledPeriods)
+    return {
+      id: cls.id,
+      name: cls.name,
+      section: cls.section || '',
+      label: cls.section ? `${cls.name} (${cls.section})` : cls.name,
+      scheduledPeriods,
+      requiredPeriods,
+      unscheduledPeriods: missing,
+      hardViolations: classHard.length,
+      generated: scheduledPeriods > 0,
+      ok: missing === 0 && classHard.length === 0,
+      failed: requiredPeriods > 0 && (missing > 0 || classHard.length > 0)
+    }
+  })
+  const failedClasses = classSummaries.filter(c => c.failed).map(c => c.id)
+  const generatedClasses = classSummaries.filter(c => c.scheduledPeriods > 0).length
 
   return {
     id: doc.id,
@@ -213,6 +248,7 @@ function describeDocument(doc) {
     config,
     grids: doc.grids || {},
     report: doc.report || null,
+    classSummaries,
     periods,
     dayPeriods,
     days: config.days,
@@ -223,6 +259,9 @@ function describeDocument(doc) {
       totalScheduledPeriods: scheduledPeriods,
       totalRequiredPeriods: requiredPeriods,
       unscheduledPeriods,
+      generatedClasses,
+      failedClasses: failedClasses.length,
+      failedClassIds: failedClasses,
       hardViolations: validation.hard.length,
       softPenalties: validation.soft.length,
       generationStatus: !doc.generatedAt
@@ -311,6 +350,20 @@ function createTt2Router(options = {}) {
   for (const guard of guards) {
     router.use(guard)
   }
+
+  // Enforce write-role protection on all mutating routes when auth is enabled
+  router.use((req, res, next) => {
+    if (devAuth) return next()
+    if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next()
+    if (req.path === '/check' || req.path.endsWith('/validate')) return next()
+    const role = req.user && req.user.role
+    if (!WRITE_ROLES.includes(role)) {
+      return res.status(403).json({ error: 'Only an administrator or coordinator can modify timetables.' })
+    }
+    return next()
+  })
+
+  router.use('/school-data', createSchoolDataRouter({ ...options, devAuth }))
 
   router.get('/existing-classes', async (req, res) => {
     if (Array.isArray(options.mockClasses)) {
@@ -417,7 +470,10 @@ function createTt2Router(options = {}) {
 
   router.get('/timetables', async (req, res) => {
     try {
-      const timetables = await store.list(tenantOf(req, devAuth))
+      let timetables = await store.list(tenantOf(req, devAuth))
+      if (!devAuth && req.user && req.user.role === 'teacher') {
+        timetables = timetables.filter(t => t.status === 'published' || t.publishedAt)
+      }
       res.json({ ok: true, timetables })
     } catch (err) {
       console.error('[tt2] /timetables error:', err)
@@ -447,6 +503,11 @@ function createTt2Router(options = {}) {
     try {
       const doc = await store.get(tenantOf(req, devAuth), req.params.id)
       if (!doc) return res.status(404).json({ error: 'Timetable not found.' })
+      if (!devAuth && req.user && req.user.role === 'teacher') {
+        if (!doc.publishedSnapshot) return res.status(403).json({ error: 'Unpublished drafts are not accessible.' })
+        const pubDoc = { ...doc, config: doc.publishedSnapshot.config, grids: doc.publishedSnapshot.grids, status: 'published' }
+        return res.json({ ok: true, timetable: describeDocument(pubDoc) })
+      }
       res.json({ ok: true, timetable: describeDocument(doc) })
     } catch (err) {
       console.error('[tt2] GET /timetables/:id error:', err)
@@ -492,14 +553,22 @@ function createTt2Router(options = {}) {
 
   router.post('/check', (req, res) => {
     const body = req.body || {}
-    const config = normaliseConfig(body.config)
-    const check = validateConfig(config)
+    const readiness = assessReadiness(body.config)
     res.json({
       ok: true,
-      errors: check.errors,
-      warnings: check.warnings,
-      canGenerate: check.canGenerate
+      errors: readiness.errors,
+      warnings: readiness.warnings,
+      canGenerate: readiness.canGenerate,
+      categories: readiness.categories,
+      review: buildConfigReview(body.config)
     })
+  })
+
+  // -- any-configuration review without saving ------------------------------
+
+  router.post('/review', (req, res) => {
+    const body = req.body || {}
+    res.json({ ok: true, review: buildConfigReview(body.config) })
   })
 
   // -- validation without generating ---------------------------------------
@@ -521,6 +590,51 @@ function createTt2Router(options = {}) {
     } catch (err) {
       console.error('[tt2] POST /timetables/:id/validate error:', err)
       res.status(500).json({ error: 'Could not validate timetable. Please try again.' })
+    }
+  })
+
+  // -- review a saved timetable before generation ---------------------------
+
+  router.post('/timetables/:id/review', async (req, res) => {
+    try {
+      const tenantId = tenantOf(req, devAuth)
+      const doc = await store.get(tenantId, req.params.id)
+      if (!doc) return res.status(404).json({ error: 'Timetable not found.' })
+      res.json({ ok: true, review: buildConfigReview(doc.config) })
+    } catch (err) {
+      console.error('[tt2] POST /timetables/:id/review error:', err)
+      res.status(500).json({ error: 'Could not review timetable configuration. Please try again.' })
+    }
+  })
+
+  // -- capacity-aware automatic allocation for all selected classes ---------
+
+  router.post('/timetables/:id/auto-fill', async (req, res) => {
+    try {
+      const tenantId = tenantOf(req, devAuth)
+      const doc = await store.get(tenantId, req.params.id)
+      if (!doc) return res.status(404).json({ error: 'Timetable not found.' })
+
+      const config = normaliseConfig(doc.config)
+      const allocation = allocateMultiClass(config)
+      if (!allocation.ok) {
+        return res.status(400).json({
+          error: allocation.error || 'Could not auto-fill the curriculum.',
+          diagnostics: allocation.diagnostics || []
+        })
+      }
+      const nextConfig = applyAllocationToConfig(config, allocation)
+      const updated = await store.update(tenantId, req.params.id, { config: nextConfig })
+      res.json({
+        ok: true,
+        timetable: describeDocument(updated),
+        diagnostics: allocation.diagnostics || [],
+        changes: allocation.changes || [],
+        review: buildConfigReview(nextConfig)
+      })
+    } catch (err) {
+      console.error('[tt2] POST /timetables/:id/auto-fill error:', err)
+      res.status(500).json({ error: 'Could not auto-fill the curriculum. Please try again.' })
     }
   })
 
@@ -603,16 +717,38 @@ function createTt2Router(options = {}) {
       score: result.score
     }
 
-    const updated = await store.update(tenantId, req.params.id, {
-      grids: merged,
+    // On failure, never wipe timetables that already exist. If this document
+    // has no saved lessons yet, keep one empty grid entry per selected class so
+    // every class still appears in the results screen.
+    let gridsToSave = merged
+    if (!result.ok) {
+      const existing = doc.grids && typeof doc.grids === 'object' ? doc.grids : {}
+      const hasExistingLessons = Object.values(existing).some(grid =>
+        grid && Object.values(grid).some(cell => cell && cell.subjectId))
+      if (hasExistingLessons) {
+        gridsToSave = existing
+      } else {
+        gridsToSave = buildGrids(config, [], manualCells)
+      }
+    }
+
+    const patch = {
+      grids: gridsToSave,
       report,
       status: 'draft',
-      generatedAt: new Date().toISOString(),
-      snapshotLabel: 'Generated whole-school timetable',
+      snapshotLabel: result.ok ? 'Generated whole-school timetable' : 'Generation failed — existing timetables kept',
       actor: (req.user && req.user.login_id) || 'admin'
-    })
+    }
+    if (result.ok) patch.generatedAt = new Date().toISOString()
 
-    res.json({ ok: true, timetable: describeDocument(updated), report })
+    const updated = await store.update(tenantId, req.params.id, patch)
+
+    res.json({
+      ok: true,
+      timetable: describeDocument(updated),
+      report,
+      diagnostics: report.diagnostics
+    })
     } catch (err) {
       console.error('[tt2] POST /timetables/:id/generate error:', err)
       res.status(500).json({ error: 'Could not generate timetable. Please try again.' })
@@ -634,6 +770,12 @@ function createTt2Router(options = {}) {
       }
 
       const config = normaliseConfig(doc.config)
+      const knownClassIds = new Set(config.classes.map(c => String(c.id)))
+      const unknown = [...selected].filter(id => !knownClassIds.has(id))
+      if (unknown.length) {
+        return res.status(400).json({ error: `Unknown class selected: ${unknown.join(', ')}.` })
+      }
+
       const check = validateConfig(config)
       if (!check.canGenerate) {
         return res.status(400).json({ error: 'The timetable is not ready to generate yet.', errors: check.errors })
@@ -678,6 +820,20 @@ function createTt2Router(options = {}) {
         softPenalties: fullValidation.soft || [],
         diagnostics: enrichDiagnostics(config, result.diagnostics),
         score: fullValidation.score
+      }
+
+      // A partial regeneration that breaks the whole-school timetable is not a
+      // successful edit: reject it before anything is persisted.
+      if (!report.ok) {
+        const conflicts = [
+          ...report.violations.map(v => enrichDiagnostics(config, [v])[0] || v),
+          ...report.diagnostics
+        ]
+        return res.status(409).json({
+          error: 'Regeneration failed because the whole timetable would no longer be valid.',
+          report,
+          conflicts
+        })
       }
 
       const updated = await store.update(tenantId, req.params.id, {

@@ -1,10 +1,9 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
 <head>
   <script>
     (function () {
-      const savedTheme = 'light' || 'dark';
-      document.documentElement.setAttribute('data-theme', savedTheme);
+      document.documentElement.setAttribute('data-theme', 'light');
     })();
   </script>
   <meta charset="UTF-8">
@@ -1175,7 +1174,7 @@
   </style>
     <link rel="stylesheet" href="ui-buttons.css">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-<link rel="stylesheet" href="/sidebar.css?v=sidebar-shared-2">
+<link rel="stylesheet" href="/sidebar.css?v=sidebar-light-1">
 </head>
 
 <body>
@@ -1833,26 +1832,7 @@
       }
     }
 
-    // Theme Toggle
-    function toggleTheme() {
-      const html = document.documentElement;
-      const current = html.getAttribute('data-theme');
-      const next = current === 'dark' ? 'light' : 'dark';
-      html.setAttribute('data-theme', next);
-      localStorage.setItem('attendance-theme', next);
-      
-      const icon = document.querySelector('.theme-toggle i');
-      icon.className = next === 'dark' ? 'fa-solid fa-moon' : 'fa-solid fa-sun';
-    }
-
-    // Initialize theme icon
-    (function() {
-      const theme = document.documentElement.getAttribute('data-theme');
-      const icon = document.querySelector('.theme-toggle i');
-      if (icon) {
-        icon.className = theme === 'dark' ? 'fa-solid fa-moon' : 'fa-solid fa-sun';
-      }
-    })();
+    // Light theme only — the dark/light switcher was removed.
 
     // Hamburger Menu Toggle for Tab Navigation
     (function setupFeeTabNav() {

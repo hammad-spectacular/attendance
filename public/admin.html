@@ -338,6 +338,35 @@
       transform: scale(1.06);
     }
 
+    /* Suspended student badge + kebab menu polish */
+    .stu-status-badge {
+      display: inline-block;
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+      text-transform: uppercase;
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-left: 6px;
+      vertical-align: middle;
+    }
+    .stu-status-badge.suspended {
+      color: var(--danger);
+      background: var(--danger-bg);
+      border: 1px solid var(--danger);
+    }
+    .stu-row-menu-item.warn {
+      color: var(--warning, #b45309);
+    }
+    .stu-row-menu-item.warn:hover {
+      background: rgba(245, 158, 11, 0.12);
+    }
+    .stu-kebab-btn.open {
+      border-color: var(--primary);
+      color: var(--primary);
+      background: var(--primary-soft);
+    }
+
     .header-menu-wrap {
       position: relative;
       display: flex;
@@ -440,7 +469,10 @@
 
     .tab-content {
       display: none;
-      animation: fadeInUp 0.3s ease-out both;
+      /* 'backwards' (not 'both'): a retained transform would become the
+         containing block for position:fixed children like the student
+         row menu, throwing it off-screen. */
+      animation: fadeInUp 0.3s ease-out backwards;
     }
 
     .tab-content.active {
@@ -1267,6 +1299,30 @@
       display: block;
     }
 
+    /* Inline validation banner inside add/edit forms — always visible where
+       the user is looking, unlike a toast that can sit behind other UI. */
+    .form-error-banner {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 16px;
+      margin-bottom: 14px;
+      border-radius: 12px;
+      border: 1px solid var(--danger, #dc2626);
+      background: var(--danger-bg, #fef2f2);
+      color: var(--danger, #dc2626);
+      font-size: 0.85rem;
+      font-weight: 600;
+      line-height: 1.4;
+    }
+
+    .form-error-banner::before {
+      content: '\f071';
+      font-family: 'Font Awesome 6 Free';
+      font-weight: 900;
+      flex-shrink: 0;
+    }
+
     /* ================================
        TOAST
        ================================ */
@@ -1274,7 +1330,9 @@
       position: fixed;
       bottom: 24px;
       right: 24px;
-      z-index: 100;
+      /* Above the edit modals (9999) so validation errors are never hidden
+         behind an open dialog. */
+      z-index: 10060;
       display: flex;
       flex-direction: column;
       gap: 8px;
@@ -1337,6 +1395,9 @@
       display: none;
       align-items: center;
       justify-content: center;
+      padding: 16px;
+      box-sizing: border-box;
+      overflow-y: auto;
       background: rgba(0, 0, 0, 0.5);
       backdrop-filter: blur(4px);
       animation: fadeIn 0.2s ease-out;
@@ -1378,6 +1439,11 @@
       padding: 24px;
       width: 90%;
       max-width: 420px;
+      /* The student form is taller than a phone screen: cap the card to the
+         viewport and scroll inside it so Save/Cancel are always reachable. */
+      max-height: calc(100dvh - 32px);
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
       box-shadow: var(--shadow-lg);
       animation: modalSlideIn 0.3s ease-out;
     }
@@ -1795,6 +1861,103 @@
         width: 100%;
         height: 44px;
         font-size: 1rem;
+      }
+
+      /* Students table (.stu-table) — stacked card layout on mobile.
+         Each cell carries a data-label that becomes its caption. */
+      #studentsTableWrap .stu-table {
+        display: block;
+        font-size: 0.92rem;
+      }
+
+      #studentsTableWrap .stu-table thead {
+        display: none;
+      }
+
+      #studentsTableWrap .stu-table tbody {
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+        padding: 0.35rem 0 0.75rem;
+      }
+
+      #studentsTableWrap .stu-table tbody tr {
+        display: flex;
+        flex-direction: column;
+        gap: 0.45rem;
+        height: auto;
+        margin: 0;
+        padding: 0.8rem;
+        background: var(--bg-card);
+        border: 2px solid var(--border);
+        border-radius: 14px;
+        box-shadow: var(--shadow-sm);
+      }
+
+      #studentsTableWrap .stu-table tbody tr:hover {
+        background: var(--bg-card-hover);
+      }
+
+      #studentsTableWrap .stu-table tbody td {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 0;
+        border-bottom: none;
+        text-align: right;
+      }
+
+      #studentsTableWrap .stu-table tbody td::before {
+        content: attr(data-label);
+        font-size: 0.62rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.8px;
+        color: var(--text-muted);
+        flex-shrink: 0;
+      }
+
+      #studentsTableWrap .stu-table tbody td[data-label=""]::before {
+        display: none;
+      }
+
+      #studentsTableWrap .stu-table tbody td[data-label=""] {
+        justify-content: flex-start;
+        order: -1;
+      }
+
+      #studentsTableWrap .stu-table tbody td[data-label="Name"] {
+        order: 0;
+      }
+
+      #studentsTableWrap .stu-table tbody td[data-label="Name"] {
+        font-size: 1.02rem;
+        justify-content: flex-start;
+      }
+
+      #studentsTableWrap .stu-table tbody td[data-label="Name"]::before {
+        display: none;
+      }
+
+      #studentsTableWrap .stu-table .stu-row-actions {
+        width: 100%;
+        justify-content: flex-end;
+      }
+
+      #studentsTableWrap .stu-table .stu-btn-view {
+        min-height: 40px;
+        padding: 8px 16px;
+        font-size: 0.9rem;
+      }
+
+      #studentsTableWrap .stu-table .stu-kebab-btn {
+        width: 40px;
+        height: 40px;
+      }
+
+      #studentsTableWrap .stu-table .stu-pagination {
+        margin-top: 0.75rem;
       }
 
       .section-title {
@@ -2477,7 +2640,7 @@
     <link rel="stylesheet" href="./design-tokens.css?v=navfix-20261129">
     <link rel="stylesheet" href="./shared-nav.css?v=navfix-20261129">
     <link rel="stylesheet" href="./overview-dashboard.css?v=navfix-20261129">
-    <link rel="stylesheet" href="./sidebar.css?v=sidebar-shared-2">
+    <link rel="stylesheet" href="./sidebar.css?v=sidebar-light-1">
 </head>
 
 <body class="gates-pending">
@@ -2772,7 +2935,7 @@
           </div>
           <div style="display:flex; gap:10px; flex-wrap:wrap;">
             <button class="btn btn-secondary" onclick="openBulkAddStudentModal()">
-              <i class="fas fa-users"></i> Import students
+              <i class="fas fa-users"></i> Add multiple students
             </button>
             <button class="btn btn-primary" onclick="toggleAddStudent()" id="addStudentToggleBtn">
               <i class="fas fa-plus"></i> Add student
@@ -2783,19 +2946,54 @@
         <div class="section-body">
           <!-- Add Student Form (hidden initially) -->
           <div class="add-teacher-form" id="addStudentForm">
+            <div class="form-error-banner" id="studentFormError" hidden></div>
             <div class="form-row">
               <div class="form-group">
-                <label class="form-label" for="studentName">Student Name</label>
+                <label class="form-label" for="studentName">Student Name <span style="color:var(--danger);">*</span></label>
                 <input class="form-input" type="text" id="studentName" placeholder="e.g. Ali Hassan" required oninput="saveStudentFormDraft()">
               </div>
               <div class="form-group">
-                <label class="form-label" for="studentPhone">Phone number <span id="studentPhoneLabel" style="font-weight:400;">(optional)</span></label>
+                <label class="form-label" for="studentFatherName">Father Name <span style="color:var(--danger);">*</span></label>
+                <input class="form-input" type="text" id="studentFatherName" placeholder="e.g. Muhammad Hassan" required oninput="saveStudentFormDraft()">
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label" for="studentEmail">Email (Gmail) <span style="color:var(--danger);">*</span></label>
+                <input class="form-input" type="email" id="studentEmail" placeholder="student@gmail.com" required oninput="saveStudentFormDraft()">
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="studentPhone">Phone number <span style="font-weight:400;">(optional)</span></label>
                 <input class="form-input" type="tel" id="studentPhone" placeholder="03001234567" inputmode="numeric" pattern="[0-9]{11}" title="11 digits (e.g., 03001234567)" oninput="sanitizePhoneInput(this); saveStudentFormDraft()">
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label" for="studentEmergencyPhone">Emergency phone <span style="font-weight:400;">(optional)</span></label>
+                <input class="form-input" type="tel" id="studentEmergencyPhone" placeholder="03001234567" inputmode="numeric" pattern="[0-9]{11}" title="11 digits (e.g., 03001234567)" oninput="sanitizePhoneInput(this); saveStudentFormDraft()">
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="studentBloodGroup">Blood group <span style="font-weight:400;">(optional)</span></label>
+                <select class="form-input" id="studentBloodGroup" onchange="saveStudentFormDraft()">
+                  <option value="">-- Select --</option>
+                  <option value="A+">A+</option>
+                  <option value="A-">A-</option>
+                  <option value="B+">B+</option>
+                  <option value="B-">B-</option>
+                  <option value="AB+">AB+</option>
+                  <option value="AB-">AB-</option>
+                  <option value="O+">O+</option>
+                  <option value="O-">O-</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="studentAge">Age <span style="font-weight:400;">(optional)</span></label>
+                <input class="form-input" type="number" id="studentAge" min="1" max="120" placeholder="e.g. 14" oninput="saveStudentFormDraft()">
               </div>
             </div>
             <div style="font-size:0.82rem; color:var(--text-secondary); margin:-4px 0 12px 0;">
               <i class="fas fa-hashtag" style="margin-right:5px;"></i>
-              Roll number is assigned automatically in enrollment order.
+              Student ID and roll number are assigned automatically in enrollment order (e.g. S001).
             </div>
             <div class="form-group" style="max-width:320px;">
               <label class="form-label" for="studentClass">Class / Section</label>
@@ -2822,6 +3020,14 @@
                 aria-label="Filter students by class">
                 <option value="">All classes</option>
                 <option value="unassigned">Unassigned</option>
+              </select>
+            </div>
+            <div style="width:170px; min-width:140px;">
+              <select id="studentStatusFilter" class="form-input" onchange="stuPage=1; filterStudents()"
+                aria-label="Filter students by status">
+                <option value="">All students</option>
+                <option value="active">Active</option>
+                <option value="suspended">Suspended</option>
               </select>
             </div>
           </div>
@@ -2952,40 +3158,11 @@
                 <button type="button" onclick="setAttendanceStatusFilter('Present')" id="attSF-Present" class="att-pill" aria-pressed="false"><i class="att-dot present"></i>Present</button>
                 <button type="button" onclick="setAttendanceStatusFilter('Absent')" id="attSF-Absent" class="att-pill" aria-pressed="false"><i class="att-dot absent"></i>Absent</button>
                 <button type="button" onclick="setAttendanceStatusFilter('Leave')" id="attSF-Leave" class="att-pill" aria-pressed="false"><i class="att-dot leave"></i>Leave</button>
+                <button type="button" onclick="setAttendanceStatusFilter('Suspended')" id="attSF-Suspended" class="att-pill" aria-pressed="false"><i class="fas fa-pause-circle" style="font-size:0.7rem;"></i>Suspended</button>
               </div>
             </div>
           </div>
           <div id="attendanceTableWrap">
-            <!-- Rendered by JS -->
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- ==================== STATS TAB ==================== -->
-    <div id="tab-stats" class="tab-content">
-      <div class="section-card" id="statsSection">
-        <div class="section-header">
-          <div class="section-header-left">
-            <div class="section-icon green" style="background: rgba(34, 197, 94, 0.12); color: #22c55e;"><i
-                class="fas fa-chart-bar"></i></div>
-            <div>
-              <div class="section-title">Student Attendance Stats</div>
-              <div class="section-subtitle">Top student with highest attendance from each class</div>
-            </div>
-          </div>
-        </div>
-        <div class="section-body" style="padding:0;">
-          <div style="padding: 16px; border-bottom: 1px solid var(--border); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
-            <div id="statsClassHeader">
-              <div style="font-size: 1.1rem; font-weight: 700; color: var(--text);">Top Student Per Class</div>
-              <div style="font-size: 0.85rem; color: var(--text-secondary);">Highest attendance student from each class</div>
-            </div>
-            <button class="btn ghost" id="statsRefreshBtn" onclick="refreshAttendanceData().then(() => { renderStats(); showToast('Attendance stats refreshed', 'success'); })" title="Fetch the latest attendance records">
-              <i class="fas fa-sync-alt"></i> Refresh
-            </button>
-          </div>
-          <div id="statsTableWrap">
             <!-- Rendered by JS -->
           </div>
         </div>
@@ -3633,17 +3810,46 @@
       <input type="hidden" id="editStudentId" aria-label="Hidden student ID">
       <div id="editStudentClassLabel" style="font-size:0.8rem;color:var(--text-secondary);margin-bottom:12px;"></div>
       <div class="form-group">
-        <label class="form-label" for="editStudentName">Student Name</label>
+        <label class="form-label" for="editStudentName">Student Name <span style="color:var(--danger);">*</span></label>
         <input class="form-input" type="text" id="editStudentName" placeholder="e.g. Ali Hassan">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="editStudentFatherName">Father Name <span style="color:var(--danger);">*</span></label>
+        <input class="form-input" type="text" id="editStudentFatherName" placeholder="e.g. Muhammad Hassan">
       </div>
       <div class="form-group">
         <label class="form-label" for="editStudentRoll">Roll Number</label>
         <input class="form-input" type="text" id="editStudentRoll" placeholder="e.g. CS-109">
       </div>
       <div class="form-group">
-        <label class="form-label" for="editStudentPhone">Phone number <span id="editStudentPhoneLabel" style="font-weight:400;">(optional)</span></label>
+        <label class="form-label" for="editStudentPhone">Phone number <span style="font-weight:400;">(optional)</span></label>
         <input class="form-input" type="tel" id="editStudentPhone" placeholder="03001234567" inputmode="numeric" pattern="[0-9]{11}"
           title="11 digits (e.g., 03001234567)" oninput="sanitizePhoneInput(this)">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="editStudentEmergencyPhone">Emergency phone <span style="font-weight:400;">(optional)</span></label>
+        <input class="form-input" type="tel" id="editStudentEmergencyPhone" placeholder="03001234567" inputmode="numeric" pattern="[0-9]{11}"
+          title="11 digits (e.g., 03001234567)" oninput="sanitizePhoneInput(this)">
+      </div>
+      <div class="form-row" style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+        <div class="form-group">
+          <label class="form-label" for="editStudentBloodGroup">Blood group <span style="font-weight:400;">(optional)</span></label>
+          <select class="form-input" id="editStudentBloodGroup">
+            <option value="">-- Select --</option>
+            <option value="A+">A+</option>
+            <option value="A-">A-</option>
+            <option value="B+">B+</option>
+            <option value="B-">B-</option>
+            <option value="AB+">AB+</option>
+            <option value="AB-">AB-</option>
+            <option value="O+">O+</option>
+            <option value="O-">O-</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="editStudentAge">Age <span style="font-weight:400;">(optional)</span></label>
+          <input class="form-input" type="number" id="editStudentAge" min="1" max="120" placeholder="e.g. 14">
+        </div>
       </div>
       <div class="form-group">
         <label class="form-label" for="editStudentClass">Class / Section</label>
@@ -3652,13 +3858,41 @@
         </select>
       </div>
       <div class="form-group">
-        <label class="form-label" for="editStudentEmail">Recovery email</label>
-        <input class="form-input" type="email" id="editStudentEmail" placeholder="student@example.com">
+        <label class="form-label" for="editStudentEmail">Email (Gmail) <span style="color:var(--danger);">*</span></label>
+        <input class="form-input" type="email" id="editStudentEmail" placeholder="student@gmail.com">
       </div>
       <div class="edit-modal-actions">
         <button class="btn btn-primary" onclick="saveEditStudent()" style="background:var(--primary); box-shadow:none;"><i class="fas fa-check"></i>
           Save</button>
         <button class="btn btn-ghost" onclick="closeEditStudentModal()">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================== SUSPEND STUDENT MODAL ======================== -->
+  <div class="edit-modal" id="suspendStudentModal">
+    <div class="edit-modal-card" style="max-width:400px;">
+      <div class="edit-modal-header">
+        <h3><i class="fas fa-pause-circle" style="margin-right:8px; color:var(--warning, #b45309);"></i>Suspend Student</h3>
+        <button class="edit-modal-close" onclick="closeSuspendStudentModal()" aria-label="Close"><i class="fas fa-times"></i></button>
+      </div>
+      <div id="suspendStudentNameLabel" style="font-size:0.875rem;color:var(--text);font-weight:600;margin-bottom:14px;"></div>
+      <div class="form-group">
+        <label class="form-label">For how long?</label>
+        <div style="display:flex; flex-direction:column; gap:8px;" id="suspendDurationOptions">
+          <label style="display:flex; align-items:center; gap:8px; font-size:0.9rem; cursor:pointer;"><input type="radio" name="suspendDuration" value="1" checked> 1 day</label>
+          <label style="display:flex; align-items:center; gap:8px; font-size:0.9rem; cursor:pointer;"><input type="radio" name="suspendDuration" value="3"> 3 days</label>
+          <label style="display:flex; align-items:center; gap:8px; font-size:0.9rem; cursor:pointer;"><input type="radio" name="suspendDuration" value="7"> 1 week</label>
+          <label style="display:flex; align-items:center; gap:8px; font-size:0.9rem; cursor:pointer;"><input type="radio" name="suspendDuration" value="14"> 2 weeks</label>
+          <label style="display:flex; align-items:center; gap:8px; font-size:0.9rem; cursor:pointer;"><input type="radio" name="suspendDuration" value="30"> 1 month</label>
+          <label style="display:flex; align-items:center; gap:8px; font-size:0.9rem; cursor:pointer;"><input type="radio" name="suspendDuration" value="custom"> Custom date</label>
+          <label style="display:flex; align-items:center; gap:8px; font-size:0.9rem; cursor:pointer;"><input type="radio" name="suspendDuration" value=""> Until I activate (no end date)</label>
+        </div>
+        <input class="form-input" type="date" id="suspendCustomDate" style="margin-top:10px; display:none;" min="">
+      </div>
+      <div class="edit-modal-actions">
+        <button class="btn btn-primary" id="suspendConfirmBtn" onclick="confirmSuspendStudent()" style="background:var(--danger); box-shadow:none;"><i class="fas fa-pause"></i> Suspend</button>
+        <button class="btn btn-ghost" onclick="closeSuspendStudentModal()">Cancel</button>
       </div>
     </div>
   </div>
@@ -3679,6 +3913,26 @@
       <div class="edit-modal-actions">
         <button class="btn btn-primary" onclick="savePromoteStudent()" style="background:var(--primary); box-shadow:none;"><i class="fas fa-check"></i> Promote</button>
         <button class="btn btn-ghost" onclick="closePromoteStudentModal()">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================== PROMOTE CLASS MODAL ======================== -->
+  <div class="edit-modal" id="promoteClassModal">
+    <div class="edit-modal-card" style="max-width:420px;">
+      <div class="edit-modal-header">
+        <h3><i class="fas fa-arrow-up-right-from-square" style="margin-right:8px; color:var(--primary);"></i>Promote Whole Class</h3>
+        <button class="edit-modal-close" onclick="closePromoteClassModal()" aria-label="Close promote class modal"><i class="fas fa-times"></i></button>
+      </div>
+      <input type="hidden" id="promoteClassId">
+      <div id="promoteClassSummary" style="font-size:0.875rem;color:var(--text);font-weight:500;margin-bottom:12px;"></div>
+      <div class="form-group">
+        <label class="form-label" for="promoteClassTarget">Target Class / Section</label>
+        <select class="form-input" id="promoteClassTarget"></select>
+      </div>
+      <div class="edit-modal-actions">
+        <button class="btn btn-primary" onclick="savePromoteClass()" style="background:var(--primary); box-shadow:none;"><i class="fas fa-check"></i> Promote Class</button>
+        <button class="btn btn-ghost" onclick="closePromoteClassModal()">Cancel</button>
       </div>
     </div>
   </div>
@@ -3965,8 +4219,7 @@
 
     // Local storage keys for features that remain frontend-only (like announcements)
     const KEYS = {
-      announcements: 'schoolAnnouncements',
-      theme: 'attendance-theme'
+      announcements: 'schoolAnnouncements'
     };
 
     // Global application state
@@ -4045,26 +4298,10 @@
     // =============================================================
     // THEME TOGGLE
     // =============================================================
-    function toggleTheme() {
-      const html = document.documentElement;
-      const isDark = html.getAttribute('data-theme') === 'dark';
-      const next = isDark ? 'light' : 'dark';
-      html.setAttribute('data-theme', next);
-      localStorage.setItem(KEYS.theme, next);
-      updateThemeIcon(next);
-    }
-
-    function updateThemeIcon(theme) {
-      const icon = document.getElementById('themeIcon');
-      if (icon) {
-        icon.className = theme === 'dark' ? 'fas fa-moon' : 'fas fa-sun';
-      }
-    }
-
+    // Light theme only — the dark/light switcher was removed, so the saved
+    // preference is ignored and the page always renders light.
     function loadTheme() {
-      const saved = localStorage.getItem(KEYS.theme) || 'dark';
-      document.documentElement.setAttribute('data-theme', saved);
-      updateThemeIcon(saved);
+      document.documentElement.setAttribute('data-theme', 'light');
     }
 
     // =============================================================
@@ -5158,7 +5395,8 @@
       document.getElementById('teachersTableWrap').innerHTML = getTableSkeletonHtml(5, 5);
       document.getElementById('studentsTableWrap').innerHTML = getTableSkeletonHtml(6, 6);
       document.getElementById('attendanceTableWrap').innerHTML = getTableSkeletonHtml(7, 5);
-      document.getElementById('statsTableWrap').innerHTML = getTableSkeletonHtml(7, 5);
+      const statsWrap = document.getElementById('statsTableWrap');
+      if (statsWrap) statsWrap.innerHTML = getTableSkeletonHtml(7, 5);
       document.getElementById('announcementsList').innerHTML = getAnnouncementsSkeletonHtml(3);
       const feeWrap = document.getElementById('feesTableWrap') || document.getElementById('feeCollectTableWrap');
       if (feeWrap) feeWrap.innerHTML = getTableSkeletonHtml(6, 4);
@@ -5491,6 +5729,7 @@
             <h2 style="margin:0; font-size: 1.1rem;">${escapeHtml(classDisplayName(cls))}</h2>
             <input type="text" class="form-input" id="editClassSectionInput" value="${escapeHtml(cls.section || '')}" placeholder="Section (e.g. A)" style="max-width:180px;padding:6px 12px;font-size:0.85rem;">
             <button class="btn btn-primary btn-sm" onclick="saveClassEdit(${cls.id})"><i class="fas fa-check"></i> Save</button>
+            <button class="btn btn-secondary btn-sm" onclick="openPromoteClassModal(${cls.id})"><i class="fas fa-arrow-up-right-from-square"></i> Promote Class</button>
             <button class="btn btn-danger btn-sm" onclick="deleteClassFromDashboard(${cls.id})"><i class="fas fa-trash-alt"></i> Delete Class</button>
           </div>
 
@@ -5588,6 +5827,66 @@
         closeClassIsolation();
         await refreshDashboardAfterSave();
         showToast(`Class deleted. ${studentCount} student${studentCount === 1 ? '' : 's'} moved to Unassigned.`, 'success');
+      } catch (err) {
+        showToast(`❌ ${err.message}`, 'error');
+      }
+    }
+
+    function openPromoteClassModal(classId) {
+      const cls = window.appData.classes.find(c => Number(c.id) === Number(classId));
+      if (!cls) return;
+      const studentCount = window.appData.students.filter(s => Number(s.class_id) === Number(cls.id)).length;
+      if (studentCount === 0) {
+        showToast('No students in this class to promote', 'warning');
+        return;
+      }
+      document.getElementById('promoteClassId').value = cls.id;
+      document.getElementById('promoteClassSummary').textContent = `Move ${studentCount} student${studentCount === 1 ? '' : 's'} from ${classDisplayName(cls)} to the selected class.`;
+      const sel = document.getElementById('promoteClassTarget');
+      sel.innerHTML = (window.appData.classes || [])
+        .filter(c => Number(c.id) !== Number(cls.id))
+        .map(c => `<option value="${c.id}">${escapeHtml(classDisplayName(c))}</option>`)
+        .join('');
+      document.getElementById('promoteClassModal').classList.add('open');
+    }
+
+    function closePromoteClassModal() {
+      document.getElementById('promoteClassModal').classList.remove('open');
+    }
+
+    async function savePromoteClass() {
+      const sourceId = parseInt(document.getElementById('promoteClassId').value, 10);
+      const targetId = parseInt(document.getElementById('promoteClassTarget').value, 10);
+      if (!sourceId || !targetId) {
+        showToast('⚠️ Please choose a target class', 'warning');
+        return;
+      }
+      const source = window.appData.classes.find(c => Number(c.id) === Number(sourceId));
+      const target = window.appData.classes.find(c => Number(c.id) === Number(targetId));
+      if (!source || !target) return;
+      const studentCount = window.appData.students.filter(s => Number(s.class_id) === Number(sourceId)).length;
+      const confirmed = await showConfirmModal({
+        icon: '⬆️',
+        iconBg: 'rgba(79,70,229,0.12)',
+        title: 'Promote whole class?',
+        message: `Move ${studentCount} student${studentCount === 1 ? '' : 's'} from ${classDisplayName(source)} to ${classDisplayName(target)}?`,
+        confirmText: 'Promote Class',
+        confirmClass: 'primary',
+        cancelText: 'Cancel'
+      });
+      if (!confirmed) return;
+      try {
+        const res = await apiFetch(`/api/classes/${sourceId}/promote`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ target_class_id: targetId })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'Failed to promote class');
+        closePromoteClassModal();
+        await refreshDashboardAfterSave();
+        openClassIsolation(sourceId);
+        showToast(`✅ ${data.moved_count || studentCount} student${(data.moved_count || studentCount) === 1 ? '' : 's'} promoted to ${classDisplayName(target)}`, 'success');
       } catch (err) {
         showToast(`❌ ${err.message}`, 'error');
       }
@@ -5970,7 +6269,12 @@
       const val = id => { const el = document.getElementById(id); return el ? el.value : ''; };
       DraftStore.save(STUDENT_FORM_DRAFT_KEY, {
         name: val('studentName'),
+        fatherName: val('studentFatherName'),
+        email: val('studentEmail'),
         phone: val('studentPhone'),
+        emergencyPhone: val('studentEmergencyPhone'),
+        bloodGroup: val('studentBloodGroup'),
+        age: val('studentAge'),
         classId: val('studentClass')
       }, false);
     }
@@ -5983,12 +6287,17 @@
       if (!window.DraftStore) return false;
       const d = DraftStore.load(STUDENT_FORM_DRAFT_KEY, ADMIN_DRAFT_MAX_AGE, false);
       if (!d) return false;
-      if (!(d.name || d.phone || d.classId)) return false;
+      if (!(d.name || d.phone || d.classId || d.fatherName || d.email)) return false;
       // Opening the form populates the class dropdown from the loaded classes.
       if (!addStudentOpen) toggleAddStudent();
       const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ''; };
       set('studentName', d.name);
+      set('studentFatherName', d.fatherName);
+      set('studentEmail', d.email);
       set('studentPhone', d.phone);
+      set('studentEmergencyPhone', d.emergencyPhone);
+      set('studentBloodGroup', d.bloodGroup);
+      set('studentAge', d.age);
       set('studentClass', d.classId);
       return true;
     }
@@ -6033,48 +6342,69 @@
       } else {
         form.classList.remove('open');
         btn.innerHTML = '<i class="fas fa-plus"></i> Add Student';
-        document.getElementById('studentName').value = '';
-        document.getElementById('studentPhone').value = '';
-        document.getElementById('studentClass').value = '';
+        const errBanner = document.getElementById('studentFormError');
+        if (errBanner) errBanner.hidden = true;
+        ['studentName','studentFatherName','studentEmail','studentPhone','studentEmergencyPhone','studentBloodGroup','studentAge','studentClass'].forEach(id => {
+          const el = document.getElementById(id);
+          if (el) el.value = '';
+        });
         // Form closed (cancel or after save): the draft is no longer needed.
         clearStudentFormDraft();
       }
     }
 
     async function saveStudent() {
-      const name = document.getElementById('studentName').value.trim();
-      const phone = document.getElementById('studentPhone').value.trim();
-      const classId = document.getElementById('studentClass').value;
+      const val = id => { const el = document.getElementById(id); return el ? el.value.trim() : ''; };
+      const name = val('studentName');
+      const fatherName = val('studentFatherName');
+      const email = val('studentEmail');
+      const phone = val('studentPhone');
+      const emergencyPhone = val('studentEmergencyPhone');
+      const bloodGroup = val('studentBloodGroup');
+      const age = val('studentAge');
+      const classId = val('studentClass');
       const btn = document.querySelector('#addStudentForm .btn-primary, button[onclick="saveStudent()"]');
 
-      if (!name) {
-        showToast('⚠️ Please enter student name', 'warning');
-        return;
-      }
-      if (!classId) {
-        showToast('⚠️ Please select a class and section', 'warning');
-        document.getElementById('studentClass').focus();
-        return;
-      }
-      if (phone && !/^[0-9]{11}$/.test(phone)) {
-        showToast('⚠️ Phone number must be exactly 11 digits', 'warning');
-        document.getElementById('studentPhone').focus();
-        return;
-      }
+      // Validation problems must be visible inside the open form — a toast can
+      // render behind other panels, so mirror every failure into an inline banner.
+      const fail = (msg, elId) => {
+        const banner = document.getElementById('studentFormError');
+        if (banner) {
+          banner.textContent = msg;
+          banner.hidden = false;
+          banner.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        showToast(msg, 'warning');
+        if (elId) { const el = document.getElementById(elId); if (el) el.focus(); }
+      };
+
+      if (!name) { fail('Please enter student name'); return; }
+      if (!fatherName) { fail('Please enter father name', 'studentFatherName'); return; }
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { fail('Please enter a valid email address', 'studentEmail'); return; }
+      if (!classId) { fail('Please select a class and section', 'studentClass'); return; }
+      if (phone && !/^[0-9]{11}$/.test(phone)) { fail('Phone number must be exactly 11 digits', 'studentPhone'); return; }
+      if (emergencyPhone && !/^[0-9]{11}$/.test(emergencyPhone)) { fail('Emergency phone number must be exactly 11 digits', 'studentEmergencyPhone'); return; }
+      if (age && (isNaN(Number(age)) || Number(age) < 1 || Number(age) > 120)) { fail('Age must be a number between 1 and 120', 'studentAge'); return; }
 
       // If tenant has branches but no specific branch selected, block creation
       const branches = window.appData.branches || [];
       if (branches.length > 0 && !window.appData.selectedBranchId) {
-        showToast('⚠️ Please select a branch before adding a student.', 'warning');
+        fail('Please select a branch before adding a student.');
         return;
       }
 
       setButtonLoading(btn, true, '<i class="fas fa-spinner fa-spin"></i> Creating...');
 
-      // No roll number is sent: the system assigns it, in join order.
+      // No roll number is sent: the system assigns it, in join order. The login
+      // ID (S001, S002, ...) and roll number are both automatic.
       const studentBody = {
         name,
+        father_name: fatherName,
+        email,
         phone: phone || null,
+        emergency_phone: emergencyPhone || null,
+        blood_group: bloodGroup || null,
+        age: age ? Number(age) : null,
         class_id: Number(classId)
       };
       if (window.appData.selectedBranchId) studentBody.branch_id = window.appData.selectedBranchId;
@@ -6114,10 +6444,154 @@
         }
 
       } catch (err) {
+        const banner = document.getElementById('studentFormError');
+        if (banner) {
+          banner.textContent = `Error: ${err.message}`;
+          banner.hidden = false;
+          banner.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
         showToast(`❌ Error: ${err.message}`, 'error');
       } finally {
         setButtonLoading(btn, false);
       }
+    }
+
+    let suspendTargetId = null;
+
+    function openSuspendStudentModal(id) {
+      const stu = (window.appData.students || []).find(s => s.id === id);
+      if (!stu) return;
+      suspendTargetId = id;
+      document.getElementById('suspendStudentNameLabel').textContent = stu.name;
+      const customInput = document.getElementById('suspendCustomDate');
+      customInput.style.display = 'none';
+      customInput.value = '';
+      const radios = document.querySelectorAll('input[name="suspendDuration"]');
+      radios.forEach(r => { r.checked = r.value === '1'; });
+      radios.forEach(r => {
+        r.onchange = () => {
+          customInput.style.display = r.checked && r.value === 'custom' ? 'block' : 'none';
+        };
+      });
+      // Earliest selectable custom date is tomorrow.
+      const tomorrow = new Date();
+      tomorrow.setDate(tomorrow.getDate() + 1);
+      customInput.min = tomorrow.toISOString().slice(0, 10);
+      document.getElementById('suspendStudentModal').classList.add('open');
+    }
+
+    function closeSuspendStudentModal() {
+      document.getElementById('suspendStudentModal').classList.remove('open');
+      suspendTargetId = null;
+    }
+
+    // End of the chosen day in local time, so "1 day" really means tomorrow.
+    function suspendUntilFromChoice() {
+      const checked = document.querySelector('input[name="suspendDuration"]:checked');
+      const value = checked ? checked.value : '1';
+      if (value === '') return null; // indefinite
+      if (value === 'custom') {
+        const raw = document.getElementById('suspendCustomDate').value;
+        if (!raw) return undefined; // custom picked but no date -> ask again
+        const d = new Date(raw + 'T23:59:59');
+        return isNaN(d.getTime()) ? undefined : d.toISOString();
+      }
+      const d = new Date();
+      d.setDate(d.getDate() + parseInt(value, 10));
+      d.setHours(23, 59, 59, 999);
+      return d.toISOString();
+    }
+
+    function formatSuspendUntil(iso) {
+      if (!iso) return '';
+      const d = new Date(iso);
+      return isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+    }
+
+    async function confirmSuspendStudent() {
+      const id = suspendTargetId;
+      if (!id) return;
+      const stu = (window.appData.students || []).find(s => s.id === id);
+      if (!stu) return;
+      const until = suspendUntilFromChoice();
+      if (until === undefined) {
+        showToast('⚠️ Please pick a custom end date', 'warning');
+        return;
+      }
+      const btn = document.getElementById('suspendConfirmBtn');
+      setButtonLoading(btn, true, '<i class="fas fa-spinner fa-spin"></i> Suspending...');
+      try {
+        const response = await apiFetch(`/api/students/${id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          // The endpoint replaces the core columns, so the student's current
+          // values are echoed back with only the suspension fields changed.
+          body: JSON.stringify({
+            name: stu.name,
+            roll_no: stu.roll_no,
+            phone: stu.phone || null,
+            class_id: stu.class_id ?? null,
+            email: stu.email || null,
+            is_frozen: true,
+            suspended_until: until,
+            father_name: stu.father_name || '',
+            emergency_phone: stu.emergency_phone || null,
+            blood_group: stu.blood_group || null,
+            age: stu.age ?? null
+          })
+        });
+        if (!response.ok) {
+          const errData = await response.json().catch(() => ({}));
+          throw new Error(errData.error || `Failed (${response.status})`);
+        }
+        stu.is_frozen = true;
+        stu.suspended_until = until;
+        closeSuspendStudentModal();
+        filterStudents();
+        showToast(`${stu.name} suspended${until ? ' until ' + formatSuspendUntil(until) : ''}`, 'warning');
+      } catch (err) {
+        showToast(`Error: ${err.message}`, 'error');
+      } finally {
+        setButtonLoading(btn, false);
+      }
+    }
+
+    async function toggleStudentSuspended(id) {
+      const stu = (window.appData.students || []).find(s => s.id === id);
+      if (!stu) return;
+      if (isStudentSuspendedNow(stu)) {
+        // Reactivate: lift the suspension immediately.
+        try {
+          const response = await apiFetch(`/api/students/${id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              name: stu.name,
+              roll_no: stu.roll_no,
+              phone: stu.phone || null,
+              class_id: stu.class_id ?? null,
+              email: stu.email || null,
+              is_frozen: false,
+              father_name: stu.father_name || '',
+              emergency_phone: stu.emergency_phone || null,
+              blood_group: stu.blood_group || null,
+              age: stu.age ?? null
+            })
+          });
+          if (!response.ok) {
+            const errData = await response.json().catch(() => ({}));
+            throw new Error(errData.error || `Failed (${response.status})`);
+          }
+          stu.is_frozen = false;
+          stu.suspended_until = null;
+          filterStudents();
+          showToast(`${stu.name} activated`, 'success');
+        } catch (err) {
+          showToast(`Error: ${err.message}`, 'error');
+        }
+        return;
+      }
+      openSuspendStudentModal(id);
     }
 
     async function deleteStudent(id) {
@@ -6171,24 +6645,50 @@
       }
     }
 
+    function suspendedStudentIdSet() {
+      const set = new Set();
+      (window.appData.students || []).forEach(s => {
+        if (isStudentSuspendedNow(s)) set.add(s.id);
+      });
+      return set;
+    }
+
+    // A student counts as suspended only while the suspension is still running:
+    // is_frozen with no end date is indefinite; a passed suspended_until lifts it.
+    function isStudentSuspendedNow(s) {
+      if (!s || !s.is_frozen) return false;
+      if (!s.suspended_until) return true;
+      const until = new Date(s.suspended_until);
+      return isNaN(until.getTime()) ? true : until.getTime() > Date.now();
+    }
+
     function filterStudents() {
       const searchInput = document.getElementById('studentSearchInput');
       const classFilter = document.getElementById('studentClassFilter');
+      const statusFilter = document.getElementById('studentStatusFilter');
       const query = searchInput ? searchInput.value.toLowerCase().trim() : '';
       const classId = classFilter ? classFilter.value : '';
+      const status = statusFilter ? statusFilter.value : '';
 
       const filtered = window.appData.students.filter(student => {
-        // Match search query (name or roll number)
+        // Match search query (name, roll number or student ID)
         const matchesSearch = !query ||
           (student.name && student.name.toLowerCase().includes(query)) ||
-          (student.roll_no && student.roll_no.toLowerCase().includes(query));
+          (student.roll_no && String(student.roll_no).toLowerCase().includes(query)) ||
+          (student.login_id && String(student.login_id).toLowerCase().includes(query));
 
         // Match class filter
         const matchesClass = !classId ||
           (classId === 'unassigned' && !student.class_id) ||
           (student.class_id === parseInt(classId, 10));
 
-        return matchesSearch && matchesClass;
+        // Match status filter: suspended = frozen account
+        const isSuspended = isStudentSuspendedNow(student);
+        const matchesStatus = !status ||
+          (status === 'suspended' && isSuspended) ||
+          (status === 'active' && !isSuspended);
+
+        return matchesSearch && matchesClass && matchesStatus;
       });
 
       renderStudentTable(filtered);
@@ -6281,15 +6781,72 @@
 
     function toggleStudentRowMenu(id, e) {
       if (e) e.stopPropagation();
-      document.querySelectorAll('.stu-row-menu.open').forEach(m => {
-        if (m.id !== `stuMenu-${id}`) m.classList.remove('open');
-      });
       const menu = document.getElementById(`stuMenu-${id}`);
-      if (menu) menu.classList.toggle('open');
+      const wasOpen = menu && menu.classList.contains('open');
+      document.querySelectorAll('.stu-row-menu.open').forEach(m => {
+        m.classList.remove('open');
+        m.style.position = '';
+        m.style.top = '';
+        m.style.bottom = '';
+        m.style.left = '';
+        m.style.right = '';
+      });
+      if (!menu || wasOpen) return;
+      // Position the menu fixed to the viewport so the table's horizontal
+      // scroll container can never clip it, and flip it upward near the bottom.
+      const btn = e && e.currentTarget ? e.currentTarget : menu.closest('.stu-row-actions')?.querySelector('.stu-kebab-btn');
+      menu.classList.add('open');
+      if (btn) {
+        const r = btn.getBoundingClientRect();
+        menu.style.position = 'fixed';
+        menu.style.top = '';
+        menu.style.bottom = '';
+        menu.style.left = '';
+        menu.style.right = '';
+        // Measure the real height, then pick the side with room. The old
+        // estimate could flip the menu upward off-screen for the last row.
+        const mh = menu.offsetHeight || 170;
+        const gap = 6;
+        const vh = window.innerHeight;
+        let top;
+        if (r.bottom + mh + gap <= vh - 8) {
+          top = r.bottom + gap;
+        } else if (r.top - mh - gap >= 8) {
+          top = r.top - mh - gap;
+        } else {
+          // Neither side fits — pin inside the viewport, prefer below.
+          top = r.bottom + gap <= vh - mh - 8 ? r.bottom + gap : Math.max(8, vh - mh - 8);
+        }
+        menu.style.top = top + 'px';
+        menu.style.right = Math.max(8, window.innerWidth - r.right) + 'px';
+      }
     }
 
-    document.addEventListener('click', () => {
+    // A fixed-position menu must close when the page scrolls or resizes,
+    // otherwise it detaches from its row.
+    window.addEventListener('scroll', () => {
+      document.querySelectorAll('.stu-row-menu.open').forEach(m => {
+        m.classList.remove('open');
+        m.style.position = '';
+        m.style.top = '';
+        m.style.left = '';
+        m.style.right = '';
+        m.style.bottom = '';
+      });
+    }, true);
+    window.addEventListener('resize', () => {
       document.querySelectorAll('.stu-row-menu.open').forEach(m => m.classList.remove('open'));
+    });
+
+    document.addEventListener('click', () => {
+      document.querySelectorAll('.stu-row-menu.open').forEach(m => {
+        m.classList.remove('open');
+        m.style.position = '';
+        m.style.top = '';
+        m.style.left = '';
+        m.style.right = '';
+        m.style.bottom = '';
+      });
     });
 
     function openPromoteStudentModal(id) {
@@ -6353,7 +6910,9 @@
         return;
       }
 
-      const showStudentId = _featureState && _featureState['student_portal'] === true;
+      // Student IDs (S001…) are always visible to the admin — they are the
+      // login IDs printed on vouchers and used across the school.
+      const showStudentId = true;
       const hasAnyContact = students.some(s => s.phone && String(s.phone).trim() !== '');
       shownStudentIds = students.map(s => s.id);
 
@@ -6419,17 +6978,17 @@
 
         html += `
           <tr id="row-tab-students-${s.id}">
-            <td style="text-align:left;">
+            <td data-label="" style="text-align:left;">
               <input type="checkbox" ${isChecked ? 'checked' : ''} aria-label="Select ${escapeHtml(s.name)}"
                 onchange="toggleStudentSelection(${s.id}, this.checked)">
             </td>
-            <td style="text-align:right; color:var(--text-secondary);">${serialNo}</td>
-            ${showStudentId ? `<td style="text-align:right; color:var(--text-secondary);">${s.login_id ? (_tenantCode ? _tenantCode + '-' : '') + escapeHtml(s.login_id) : '—'}</td>` : ''}
-            <td style="text-align:left; font-weight:500;">${escapeHtml(s.name)}${s.is_frozen ? ' <span style="font-size:12px;color:var(--danger);font-weight:400;">(Frozen)</span>' : ''}</td>
-            <td style="text-align:right; font-variant-numeric:tabular-nums;">${escapeHtml(s.roll_no || '—')}</td>
-            <td style="text-align:left; color:var(--text-secondary);">${escapeHtml(clsName)}</td>
-            ${hasAnyContact ? `<td style="text-align:left; color:var(--text-secondary);">${escapeHtml(s.phone || '—')}</td>` : ''}
-            <td style="text-align:right;">
+            <td data-label="S#" style="text-align:right; color:var(--text-secondary);">${serialNo}</td>
+            ${showStudentId ? `<td data-label="ID" style="text-align:right; color:var(--text-secondary);">${s.login_id ? (_tenantCode ? _tenantCode + '-' : '') + escapeHtml(s.login_id) : '—'}</td>` : ''}
+            <td data-label="Name" style="text-align:left; font-weight:500;">${escapeHtml(s.name)}${isStudentSuspendedNow(s) ? ` <span class="stu-status-badge suspended" title="Suspended${s.suspended_until ? ' until ' + escapeHtml(formatSuspendUntil(s.suspended_until)) : ' indefinitely'}">Suspended</span>` : ''}</td>
+            <td data-label="Roll No" style="text-align:right; font-variant-numeric:tabular-nums;">${escapeHtml(s.roll_no || '—')}</td>
+            <td data-label="Class" style="text-align:left; color:var(--text-secondary);">${escapeHtml(clsName)}</td>
+            ${hasAnyContact ? `<td data-label="Contact" style="text-align:left; color:var(--text-secondary);">${escapeHtml(s.phone || '—')}</td>` : ''}
+            <td data-label="Actions" style="text-align:right;">
               <div class="stu-row-actions">
                 <button type="button" class="stu-btn-view" onclick="openEditStudentModal(${s.id})" title="View &amp; edit student" aria-label="View ${escapeHtml(s.name)}">View</button>
                 <button type="button" class="stu-kebab-btn" onclick="toggleStudentRowMenu(${s.id}, event)" title="More actions" aria-label="More actions for ${escapeHtml(s.name)}">
@@ -6438,6 +6997,7 @@
                 <div class="stu-row-menu" id="stuMenu-${s.id}">
                   <button type="button" class="stu-row-menu-item" onclick="openEditStudentModal(${s.id})"><i class="fas fa-pen"></i><span>Edit</span></button>
                   <button type="button" class="stu-row-menu-item" onclick="openPromoteStudentModal(${s.id})"><i class="fas fa-arrow-up-right-from-square"></i><span>Promote</span></button>
+                  <button type="button" class="stu-row-menu-item ${isStudentSuspendedNow(s) ? '' : 'warn'}" onclick="toggleStudentSuspended(${s.id})"><i class="fas ${isStudentSuspendedNow(s) ? 'fa-play' : 'fa-pause'}"></i><span>${isStudentSuspendedNow(s) ? 'Activate' : 'Suspend'}</span></button>
                   <button type="button" class="stu-row-menu-item danger" onclick="deleteStudent(${s.id})"><i class="fas fa-trash-alt"></i><span>Delete</span></button>
                 </div>
               </div>
@@ -6573,6 +7133,7 @@
       const presentBtn = document.getElementById('attSF-Present');
       const absentBtn = document.getElementById('attSF-Absent');
       const leaveBtn = document.getElementById('attSF-Leave');
+      const suspendedBtn = document.getElementById('attSF-Suspended');
       const set = (btn, active) => {
         if (!btn) return;
         btn.classList.toggle('active', active);
@@ -6582,6 +7143,7 @@
       set(presentBtn, status === 'Present');
       set(absentBtn, status === 'Absent');
       set(leaveBtn, status === 'Leave');
+      set(suspendedBtn, status === 'Suspended');
       renderAttendance();
     }
 
@@ -6694,7 +7256,13 @@
         const matchesMonth = !month || d.slice(5, 7) === month;
         const matchesYear = !year || d.slice(0, 4) === year;
         const matchesClass = !classFilter || String(record.classId) === String(classFilter);
-        const matchesStatus = !attendanceStatusFilter || (record.status || '').toLowerCase() === attendanceStatusFilter.toLowerCase();
+        // 'Suspended' is not a stored status: it matches records of students who
+        // are suspended right now, so the admin can audit what was marked.
+        const suspendedIds = suspendedStudentIdSet();
+        const matchesStatus = !attendanceStatusFilter ||
+          (attendanceStatusFilter === 'Suspended'
+            ? suspendedIds.has(record.studentId)
+            : (record.status || '').toLowerCase() === attendanceStatusFilter.toLowerCase());
         return matchesSearch && matchesDay && matchesMonth && matchesYear && matchesClass && matchesStatus;
       });
     }
@@ -6801,6 +7369,21 @@
       ['attendanceSearchInput','attendanceDayFilter','attendanceMonthFilter','attendanceYearFilter','attendanceClassFilter'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
       setAttendanceStatusFilter('');
     }
+
+    // Home-screen "absent today" priority lands here: attendance tab filtered
+    // to today's date and the Absent status, so the admin sees the real list.
+    window.applyAbsentTodayFilter = function () {
+      populateAttendancePeriodFilters();
+      const today = getTodayDate();
+      const parts = { y: today.slice(0, 4), m: today.slice(5, 7), d: today.slice(8, 10) };
+      const yearSel = document.getElementById('attendanceYearFilter');
+      const monthSel = document.getElementById('attendanceMonthFilter');
+      const daySel = document.getElementById('attendanceDayFilter');
+      if (yearSel) yearSel.value = parts.y;
+      if (monthSel) monthSel.value = parts.m;
+      if (daySel) daySel.value = parts.d;
+      setAttendanceStatusFilter('Absent');
+    };
 
     function escapeCsvValue(value) {
       const text = String(value ?? '');
@@ -8133,8 +8716,12 @@
       const studentClass = (window.appData.classes || []).find(cls => String(cls.id) === String(student.class_id));
       document.getElementById('editStudentClassLabel').textContent = `Class / Section: ${studentClass ? classDisplayName(studentClass) : 'Unassigned'}`;
       document.getElementById('editStudentName').value = student.name;
+      document.getElementById('editStudentFatherName').value = student.father_name || '';
       document.getElementById('editStudentRoll').value = student.roll_no || '';
       document.getElementById('editStudentPhone').value = student.phone || '';
+      document.getElementById('editStudentEmergencyPhone').value = student.emergency_phone || '';
+      document.getElementById('editStudentBloodGroup').value = student.blood_group || '';
+      document.getElementById('editStudentAge').value = student.age ?? '';
       document.getElementById('editStudentEmail').value = student.email || '';
       const clsSel = document.getElementById('editStudentClass');
       if (clsSel) {
@@ -8151,8 +8738,12 @@
     async function saveEditStudent() {
       const id = parseInt(document.getElementById('editStudentId').value);
       const name = document.getElementById('editStudentName').value.trim();
+      const fatherName = document.getElementById('editStudentFatherName').value.trim();
       const rollNo = document.getElementById('editStudentRoll').value.trim();
       const phone = document.getElementById('editStudentPhone').value.trim();
+      const emergencyPhone = document.getElementById('editStudentEmergencyPhone').value.trim();
+      const bloodGroup = document.getElementById('editStudentBloodGroup').value;
+      const age = document.getElementById('editStudentAge').value.trim();
       const email = document.getElementById('editStudentEmail').value.trim();
       const clsSel = document.getElementById('editStudentClass');
       const existing = window.appData.students.find(s => s.id === id);
@@ -8160,6 +8751,15 @@
 
       if (!name) {
         showToast('⚠️ Please enter student name', 'warning');
+        return;
+      }
+      if (!fatherName) {
+        showToast('⚠️ Please enter father name', 'warning');
+        return;
+      }
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        showToast('⚠️ Please enter a valid email address', 'warning');
+        document.getElementById('editStudentEmail').focus();
         return;
       }
       if (!rollNo) {
@@ -8171,12 +8771,29 @@
         document.getElementById('editStudentPhone').focus();
         return;
       }
+      if (emergencyPhone && !/^[0-9]{11}$/.test(emergencyPhone)) {
+        showToast('⚠️ Emergency phone number must be exactly 11 digits', 'warning');
+        document.getElementById('editStudentEmergencyPhone').focus();
+        return;
+      }
+      if (age && (isNaN(Number(age)) || Number(age) < 1 || Number(age) > 120)) {
+        showToast('⚠️ Age must be a number between 1 and 120', 'warning');
+        document.getElementById('editStudentAge').focus();
+        return;
+      }
 
       try {
         const response = await apiFetch(`/api/students/${id}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name, roll_no: rollNo, phone: phone || null, class_id: classId, email: email || null })
+          body: JSON.stringify({
+            name, roll_no: rollNo, phone: phone || null, class_id: classId, email: email || null,
+            is_frozen: existing ? !!existing.is_frozen : undefined,
+            father_name: fatherName,
+            emergency_phone: emergencyPhone || null,
+            blood_group: bloodGroup || null,
+            age: age ? Number(age) : null
+          })
         });
 
         if (!response.ok) {
@@ -8271,6 +8888,8 @@
     // =============================================================
 
     async function switchTab(newTabId, clearSearch = true) {
+      // The stats tab was removed; old links/hash land on Attendance instead.
+      if (newTabId === 'tab-stats') newTabId = 'tab-attendance';
       const panelSelector = `.tab-content[id="${CSS.escape(newTabId)}"]`;
       // A section the Super Admin has switched off is not reachable, even by calling
       // switchTab directly or by hand-editing the #hash in the address bar.
@@ -8858,6 +9477,7 @@
       setupModalDismiss('editTeacherModal', closeEditTeacherModal);
       setupModalDismiss('editStudentModal', closeEditStudentModal);
       setupModalDismiss('absenteeModal', closeAbsenteeModal);
+      setupModalDismiss('suspendStudentModal', closeSuspendStudentModal);
       setupModalDismiss('credentialsModal', closeCredentialsModal);
 
       checkSession().then(() => {

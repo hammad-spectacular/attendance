@@ -35,7 +35,7 @@ var MENU_CONFIG = {
         },
         {
           label: 'Generate Time Table',
-          desc: 'Makes the weekly class timetable.',
+          desc: 'Coming soon — the weekly class timetable builder.',
           href: '/tt2/',
           dataFeatureKey: 'timetable'
         },
@@ -53,19 +53,13 @@ var MENU_CONFIG = {
       icon: 'fa-clipboard-list',
       href: '#tab-attendance',
       dataSection: 'tab-attendance',
-      activeSections: ['tab-attendance', 'tab-stats', 'tab-qr-attendance'],
+      activeSections: ['tab-attendance', 'tab-qr-attendance'],
       dropdown: [
         {
           label: 'Attendance',
           desc: 'Mark and view attendance.',
           href: '#tab-attendance',
           dataSection: 'tab-attendance'
-        },
-        {
-          label: 'Stats',
-          desc: 'See attendance numbers.',
-          href: '#tab-stats',
-          dataSection: 'tab-stats'
         },
         {
           label: 'QR Attendance',
@@ -143,7 +137,7 @@ var MENU_CONFIG = {
         },
         {
           label: 'Payroll',
-          desc: 'Manage employees and payroll.',
+          desc: 'Coming soon — staff payroll management.',
           href: '/finance-payroll.html'
         }
       ]
@@ -237,7 +231,8 @@ var MENU_CONFIG = {
   ],
 
   coordinator: [
-    { id: 'navMark', label: 'Take attendance', icon: 'fa-clipboard-check', href: '#mark', action: "switchSubTab('mark')", active: true },
+    { id: 'navDashboard', label: 'Dashboard', icon: 'fa-gauge-high', href: '#dashboard', action: "switchSubTab('dashboard')", active: true },
+    { id: 'navMark', label: 'Take attendance', icon: 'fa-clipboard-check', href: '#mark', action: "switchSubTab('mark')" },
     { id: 'navRecords', label: 'Saved records', icon: 'fa-clock-rotate-left', href: '#records', action: "switchSubTab('records')" },
     { id: 'navAnnouncements', label: 'Announcements', icon: 'fa-bullhorn', href: '#announcements', action: "switchSubTab('announcements')" },
     {
@@ -245,6 +240,11 @@ var MENU_CONFIG = {
       label: 'Profile',
       icon: 'fa-user',
       dropdown: [
+        {
+          label: 'Edit Profile',
+          desc: 'Update your name.',
+          action: "openProfileModal()"
+        },
         {
           label: 'Change Password',
           desc: 'Update your password.',

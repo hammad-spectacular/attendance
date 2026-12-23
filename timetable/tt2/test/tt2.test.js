@@ -36,6 +36,7 @@ const {
 const { validateTimetable } = require('../../validator')
 const { createTt2Router } = require('../routes')
 const { createTt2FeatureCheck } = require('../feature-check')
+const { allocateMultiClass, applyAllocationToConfig } = require('../allocation')
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -1674,3 +1675,16 @@ test('shared: not enough teachers gives a clear message with no crash', async ()
 })
 
 
+
+test('auto-fill: difficulty-based allocation runs and feeds the solver', () => {
+  const config = sampleConfig()
+  const result = allocateMultiClass(config)
+  assert.equal(result.ok, true, result.error || 'auto-fill should succeed')
+  assert.ok(result.allocations, 'allocations must be returned')
+
+  const nextConfig = applyAllocationToConfig(config, result)
+  const curriculum = nextConfig.curriculum.filter(r => r.classId === 'c1')
+  assert.ok(curriculum.length > 0, 'auto-fill must populate curriculum rows')
+  const total = curriculum.reduce((sum, r) => sum + r.periodsPerWeek, 0)
+  assert.ok(total > 0 && total <= 30, `class total ${total} should fit the week`)
+})

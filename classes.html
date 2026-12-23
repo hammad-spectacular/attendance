@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -753,9 +753,6 @@
         </div>
       </div>
       <div class="header-right">
-        <button onclick="toggleTheme()" class="theme-toggle" title="Toggle theme">
-          <i id="themeIcon" class="fas fa-sun"></i>
-        </button>
       </div>
     </div>
   </div>
@@ -928,24 +925,9 @@
     // =============================================================
     // THEME TOGGLE
     // =============================================================
-    function toggleTheme() {
-      const html = document.documentElement;
-      const isDark = html.getAttribute('data-theme') === 'dark';
-      const next = isDark ? 'light' : 'dark';
-      html.setAttribute('data-theme', next);
-      localStorage.setItem('attendance-theme', next);
-      updateThemeIcon(next);
-    }
-
-    function updateThemeIcon(theme) {
-      const icon = document.getElementById('themeIcon');
-      icon.className = theme === 'dark' ? 'fas fa-sun' : 'fas fa-moon';
-    }
-
+    // Light theme only — the dark/light switcher was removed.
     function loadTheme() {
-      const saved = localStorage.getItem('attendance-theme') || 'dark';
-      document.documentElement.setAttribute('data-theme', saved);
-      updateThemeIcon(saved);
+      document.documentElement.setAttribute('data-theme', 'light');
     }
 
     // =============================================================

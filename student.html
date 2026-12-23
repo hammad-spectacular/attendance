@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -991,10 +991,6 @@
               <i class="fas fa-sign-out-alt"></i>
               <span class="header-menu-label">Logout</span>
             </button>
-            <button class="theme-toggle" onclick="toggleTheme(); closeHeaderMenu();" title="Toggle theme" aria-label="Toggle theme" style="position:static;">
-              <i id="themeIcon" class="fas fa-sun"></i>
-              <span class="header-menu-label">Toggle theme</span>
-            </button>
           </div>
         </div>
       </div>
@@ -1249,13 +1245,6 @@ function setButtonLoading(btn, loading, loadingHtml) {
           ${subtext ? `<div class="sub">${escapeHtml(subtext)}</div>` : ''}
         </div>
       `;
-    }
-
-    function toggleTheme() {
-      const html = document.documentElement;
-      const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-      html.setAttribute('data-theme', next);
-      document.getElementById('themeIcon').className = next === 'dark' ? 'fas fa-sun' : 'fas fa-moon';
     }
 
     async function fetchJson(url) {

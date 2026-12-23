@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
 <head>
   <script>
+    // Light theme only — the dark/light switcher was removed.
     (function () {
-      const savedTheme = localStorage.getItem('attendance-theme') || 'dark';
-      document.documentElement.setAttribute('data-theme', savedTheme);
+      document.documentElement.setAttribute('data-theme', 'light');
     })();
   </script>
   <meta charset="UTF-8">
@@ -486,6 +486,46 @@
     .panel h3 { margin: 0 0 4px; font-size: 0.95rem; }
     .panel p { margin: 0 0 14px; }
     .count { font-size: 2rem; font-weight: 800; letter-spacing: -0.03em; }
+
+    /* Coordinator dashboard */
+    .dash-hello { margin-bottom: 18px; }
+    .dash-hello h2 { margin: 0 0 4px; font-size: 1.25rem; }
+    .dash-hello p { margin: 0; color: var(--text-muted); font-size: 0.88rem; }
+    .dash-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; margin-bottom: 18px; }
+    .dash-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px 20px;
+      box-shadow: var(--shadow);
+      cursor: pointer;
+      text-align: left;
+      font-family: inherit;
+      color: var(--text);
+      transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .dash-card:hover { transform: translateY(-2px); border-color: var(--primary); box-shadow: 0 10px 24px rgba(0,0,0,0.10); }
+    .dash-card .dash-ico {
+      width: 42px; height: 42px; border-radius: 12px;
+      display: inline-flex; align-items: center; justify-content: center;
+      background: var(--primary-soft, rgba(99,102,241,0.12));
+      color: var(--primary);
+      font-size: 1.05rem;
+    }
+    .dash-card strong { font-size: 0.95rem; }
+    .dash-card span { font-size: 0.8rem; color: var(--text-muted); line-height: 1.4; }
+    .dash-card .dash-go { font-size: 0.78rem; font-weight: 700; color: var(--primary); margin-top: auto; }
+    .profile-form .form-group { margin-bottom: 14px; }
+    .form-error-banner {
+      display: flex; align-items: center; gap: 10px;
+      background: var(--danger-bg, #fef2f2); color: var(--danger, #dc2626);
+      border: 1px solid var(--danger, #dc2626);
+      border-radius: 12px; padding: 12px 16px;
+      font-size: 0.85rem; font-weight: 600; margin-bottom: 16px;
+    }
 
     .muted { color: var(--text-muted); font-size: 0.82rem; }
 
@@ -1190,10 +1230,6 @@
           <div id="headerMenuPanel" class="header-menu-panel">
             <button onclick="openPasswordModal(); closeHeaderMenu();" style="padding:8px 14px;font-size:0.75rem;background:rgba(255,255,255,0.15);border:2px solid rgba(255,255,255,0.25);color:white;border-radius:10px;font-weight:600;cursor:pointer;transition:all 0.3s ease;font-family:'Inter',sans-serif;"><i class="fas fa-key"></i> <span class="header-menu-label">Change Password</span></button>
             <button onclick="signOut()" style="padding:8px 14px;font-size:0.75rem;background:rgba(239,68,68,0.2);border:2px solid rgba(239,68,68,0.3);color:white;border-radius:10px;font-weight:600;cursor:pointer;transition:all 0.3s ease;font-family:'Inter',sans-serif;"><i class="fas fa-sign-out-alt"></i> <span class="header-menu-label">Logout</span></button>
-            <button class="theme-toggle" onclick="toggleTheme(); closeHeaderMenu();" title="Toggle theme" aria-label="Toggle theme">
-              <i class="fas fa-moon" id="themeIcon"></i>
-              <span class="header-menu-label">Toggle theme</span>
-            </button>
           </div>
         </div>
       </div>
@@ -1203,7 +1239,7 @@
   <!-- ======================== TAB NAVIGATION ======================== -->
   <nav class="tab-nav" id="tabNav">
     <button id="mobileNavToggle" class="tab-nav-toggle" aria-expanded="false" aria-controls="tabNavInner" aria-label="Open section menu">
-      <span id="mobileNavToggleLabel">Take attendance</span>
+      <span id="mobileNavToggleLabel">Dashboard</span>
       <i class="fas fa-bars tab-nav-toggle-icon"></i>
     </button>
     <div class="tab-nav-inner" id="tabNavInner">
@@ -1255,29 +1291,33 @@
     </div>
   </div>
 
+  <!-- Edit profile dialog -->
+  <div class="modal-back" id="profileModal">
+    <div class="modal-card">
+      <h3><i class="fas fa-user-pen" style="color:var(--primary);"></i> Edit profile</h3>
+      <form id="profileForm" onsubmit="handleSaveProfile(event)">
+        <div class="form-group">
+          <label for="profileName">Full name</label>
+          <input type="text" id="profileName" required minlength="2" maxlength="100" autocomplete="name" placeholder="Your name">
+        </div>
+        <div class="form-group">
+          <label>Login ID</label>
+          <input type="text" id="profileLoginId" disabled>
+        </div>
+        <div class="form-error-banner" id="profileError" style="display:none;"></div>
+        <div class="form-msg" id="profileMsg"></div>
+        <div class="modal-actions">
+          <button type="submit" class="btn primary" id="profileSubmitBtn">Save changes</button>
+          <button type="button" class="btn" onclick="closeProfileModal()">Cancel</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <script src="./api-config.js"></script>
   <script src="./draft-store.js"></script>
   <script>
 const API_BASE = ''; // Always same-origin: Nginx proxies /api (never a backend IP, avoids CORS)
-
-// Theme toggle
-function toggleTheme() {
-  const html = document.documentElement;
-  const icon = document.getElementById('themeIcon');
-  const current = html.getAttribute('data-theme') || 'dark';
-  const next = current === 'dark' ? 'light' : 'dark';
-  html.setAttribute('data-theme', next);
-  localStorage.setItem('attendance-theme', next);
-  if (icon) icon.className = next === 'dark' ? 'fas fa-sun' : 'fas fa-moon';
-}
-
-// Apply saved theme on load
-(function() {
-  const saved = localStorage.getItem('attendance-theme') || 'dark';
-  document.documentElement.setAttribute('data-theme', saved);
-  const icon = document.getElementById('themeIcon');
-  if (icon) icon.className = saved === 'dark' ? 'fas fa-sun' : 'fas fa-moon';
-})();
 
 // Header menu toggle (hamburger on mobile)
 function toggleHeaderMenu() {
@@ -1446,7 +1486,8 @@ let attendanceState = {};    // { studentId: 'Present' | 'Absent' }
 let baselineState = '{}';    // what was loaded from the server, for the dirty note
 let savedRecords = [];       // month view rows
 let attendanceDate = null;   // the date currently loaded in the Mark tab
-let currentSubTab = 'mark';  // which of mark / records / announcements is showing
+let coordinatorProfile = {}; // the signed-in coordinator's profile (name, login_id)
+let currentSubTab = 'dashboard';  // which of dashboard / mark / records / announcements is showing
 
 // =============================================================
 // RELOAD-SAFE STATE (drafts)
@@ -1458,6 +1499,15 @@ let currentSubTab = 'mark';  // which of mark / records / announcements is showi
 const VIEW_DRAFT_KEY = 'draft:coord:view';
 const ATT_DRAFT_MAX_AGE = 24 * 60 * 60 * 1000;   // discard drafts older than a day
 const VIEW_DRAFT_MAX_AGE = 12 * 60 * 60 * 1000;  // view state is lighter-lived
+
+// A suspended student (is_frozen, with suspended_until still in the future
+// or empty for indefinite) is not part of attendance marking.
+function isStudentSuspendedForAttendance(s) {
+  if (!s || !s.is_frozen) return false;
+  if (!s.suspended_until) return true;
+  const t = new Date(s.suspended_until).getTime();
+  return isNaN(t) ? true : t > Date.now();
+}
 
 function viewDraftKey() { return VIEW_DRAFT_KEY; }
 function attDraftKey(classId, date) { return `draft:coord:att:${classId}:${date}`; }
@@ -1516,6 +1566,7 @@ async function load() {
   const branch = data.branch || null;
   const grants = data.grants || {};
   const profile = data.profile || {};
+  coordinatorProfile = profile;
 
   const displayName = (n) => {
     const raw = String(n || '').trim();
@@ -1582,7 +1633,40 @@ async function load() {
       <div class="branch-name">Whole school</div>
       <span class="pill school-wide">School-wide</span>
     </div>`}
-    <div id="subMark">${noClassesNote}
+    <div id="subDashboard">
+      <div class="dash-hello">
+        <h2>Hello, ${escapeHtml(displayName(profile.name) || 'Coordinator')}</h2>
+        <p>${branch ? escapeHtml(branch.name || 'Your branch') : 'Whole school'} — pick a section below or use the menu.</p>
+      </div>
+      <div class="dash-grid">
+        <button type="button" class="dash-card" onclick="switchSubTab('mark')">
+          <span class="dash-ico"><i class="fas fa-clipboard-check"></i></span>
+          <strong>Take attendance</strong>
+          <span>Mark today's attendance class by class.</span>
+          <span class="dash-go">Open &rarr;</span>
+        </button>
+        <button type="button" class="dash-card" onclick="switchSubTab('records')">
+          <span class="dash-ico"><i class="fas fa-clock-rotate-left"></i></span>
+          <strong>Saved records</strong>
+          <span>Review attendance by date, month and class.</span>
+          <span class="dash-go">Open &rarr;</span>
+        </button>
+        <button type="button" class="dash-card" onclick="switchSubTab('announcements')">
+          <span class="dash-ico"><i class="fas fa-bullhorn"></i></span>
+          <strong>Announcements</strong>
+          <span>Post and manage announcements for your branch.</span>
+          <span class="dash-go">Open &rarr;</span>
+        </button>
+        <button type="button" class="dash-card" onclick="openProfileModal()">
+          <span class="dash-ico"><i class="fas fa-user-pen"></i></span>
+          <strong>My profile</strong>
+          <span>${escapeHtml(displayName(profile.name) || 'Coordinator')}${profile.login_id ? ' · ' + escapeHtml(profile.login_id) : ''}</span>
+          <span class="dash-go">Edit name &rarr;</span>
+        </button>
+      </div>
+      ${management}
+    </div>
+    <div id="subMark" style="display:none">${noClassesNote}
       <div class="panel" style="margin-bottom:18px;">
         <div class="filters">
           <div class="fg">
@@ -1703,9 +1787,11 @@ async function load() {
 }
 
 function switchSubTab(which) {
+  const dash = document.getElementById('subDashboard');
   const mark = document.getElementById('subMark');
   const records = document.getElementById('subRecords');
   const announcements = document.getElementById('subAnnouncements');
+  const navDash = document.getElementById('navDashboard');
   const navMark = document.getElementById('navMark');
   const navRecords = document.getElementById('navRecords');
   const navAnnouncements = document.getElementById('navAnnouncements');
@@ -1713,6 +1799,8 @@ function switchSubTab(which) {
 
   currentSubTab = which;
 
+  if (dash) dash.style.display = which === 'dashboard' ? '' : 'none';
+  if (navDash) navDash.classList.toggle('active', which === 'dashboard');
   mark.style.display = which === 'mark' ? '' : 'none';
   records.style.display = which === 'records' ? '' : 'none';
   announcements.style.display = which === 'announcements' ? '' : 'none';
@@ -1785,7 +1873,7 @@ async function loadMarkRoster() {
     wrap.innerHTML = '<div class="empty">Could not load students. Please reload the page.</div>';
     return;
   }
-  const students = await studentsRes.json();
+  let students = (await studentsRes.json()).filter(s => !isStudentSuspendedForAttendance(s));
 
   // Already-saved attendance for the chosen date, so existing marks load back
   // and can be corrected on the same day.
@@ -2265,6 +2353,74 @@ async function loadRecords() {
         </div>
       </div>`;
   }).join('');
+}
+
+// =============================================================
+// EDIT PROFILE
+// =============================================================
+function openProfileModal() {
+  const modal = document.getElementById('profileModal');
+  document.getElementById('profileName').value = coordinatorProfile.name || '';
+  document.getElementById('profileLoginId').value = coordinatorProfile.login_id || '';
+  document.getElementById('profileError').style.display = 'none';
+  const msgEl = document.getElementById('profileMsg');
+  msgEl.className = 'form-msg';
+  msgEl.textContent = '';
+  modal.classList.add('open');
+  document.getElementById('profileName').focus();
+}
+
+function closeProfileModal() {
+  document.getElementById('profileModal').classList.remove('open');
+}
+
+async function handleSaveProfile(e) {
+  e.preventDefault();
+  const nameInput = document.getElementById('profileName');
+  const name = nameInput.value.trim();
+  const errEl = document.getElementById('profileError');
+  const msgEl = document.getElementById('profileMsg');
+  const btn = document.getElementById('profileSubmitBtn');
+
+  errEl.style.display = 'none';
+  msgEl.className = 'form-msg';
+  msgEl.textContent = '';
+
+  if (name.length < 2) {
+    errEl.textContent = 'Name must be at least 2 characters.';
+    errEl.style.display = 'flex';
+    nameInput.focus();
+    return;
+  }
+
+  btn.disabled = true;
+  btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
+  try {
+    const res = await apiFetch('/api/coordinator/me', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      errEl.textContent = data.error || 'Could not save your profile. Please try again.';
+      errEl.style.display = 'flex';
+      return;
+    }
+    coordinatorProfile.name = data.name || name;
+    document.getElementById('userName').textContent = coordinatorProfile.name;
+    const dashName = document.querySelector('#subDashboard .dash-hello h2');
+    if (dashName) dashName.textContent = 'Hello, ' + coordinatorProfile.name;
+    closeProfileModal();
+    if (typeof showToast === 'function') showToast('Profile updated', 'success');
+    else alert('Profile updated');
+  } catch (err) {
+    errEl.textContent = 'Network error — please try again.';
+    errEl.style.display = 'flex';
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Save changes';
+  }
 }
 
 // =============================================================

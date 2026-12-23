@@ -110,75 +110,88 @@ function createPgTt2Store(pool) {
     },
 
     async update(tenantId, id, patch) {
-      const currentRes = await pool.query(
-        `SELECT id, tenant_id, name, config, grids, report, generated_at, created_at, updated_at
-         FROM tt2_timetables WHERE id = $1 AND tenant_id = $2`,
-        [id, tenantId]
-      )
-      if (currentRes.rows.length === 0) return null
-      const current = extractRow(currentRes.rows[0])
+      const client = await pool.connect()
+      try {
+        await client.query('BEGIN')
+        const currentRes = await client.query(
+          `SELECT id, tenant_id, name, config, grids, report, generated_at, created_at, updated_at
+           FROM tt2_timetables WHERE id = $1 AND tenant_id = $2 FOR UPDATE`,
+          [id, tenantId]
+        )
+        if (currentRes.rows.length === 0) {
+          await client.query('ROLLBACK')
+          return null
+        }
+        const current = extractRow(currentRes.rows[0])
 
-      const nextReport = patch.report !== undefined
-        ? { ...(patch.report || {}) }
-        : { ...(current.report || {}) }
-      const nextMeta = {
-        status: patch.status !== undefined ? patch.status : current.status,
-        versions: [...(current.versions || [])],
-        publishedSnapshot: patch.publishedSnapshot !== undefined ? patch.publishedSnapshot : current.publishedSnapshot,
-        approvedAt: patch.approvedAt !== undefined ? patch.approvedAt : current.approvedAt,
-        publishedAt: patch.publishedAt !== undefined ? patch.publishedAt : current.publishedAt
+        const nextReport = patch.report !== undefined
+          ? { ...(patch.report || {}) }
+          : { ...(current.report || {}) }
+        const nextMeta = {
+          status: patch.status !== undefined ? patch.status : current.status,
+          versions: [...(current.versions || [])],
+          publishedSnapshot: patch.publishedSnapshot !== undefined ? patch.publishedSnapshot : current.publishedSnapshot,
+          approvedAt: patch.approvedAt !== undefined ? patch.approvedAt : current.approvedAt,
+          publishedAt: patch.publishedAt !== undefined ? patch.publishedAt : current.publishedAt
+        }
+
+        const nextGrids = patch.grids !== undefined ? patch.grids : current.grids
+        if (patch.snapshotLabel) {
+          nextMeta.versions.unshift({
+            id: newVerId(),
+            label: String(patch.snapshotLabel),
+            status: nextMeta.status || 'draft',
+            createdAt: new Date().toISOString(),
+            createdBy: patch.actor || 'admin',
+            grids: nextGrids,
+            report: patch.report !== undefined ? patch.report : current.report
+          })
+          if (nextMeta.versions.length > 25) nextMeta.versions.length = 25
+        }
+        nextReport._meta = nextMeta
+
+        const updates = []
+        const values = []
+        let paramIndex = 1
+
+        if (patch.config !== undefined) {
+          updates.push(`config = $${paramIndex++}`)
+          values.push(patch.config)
+        }
+        if (patch.grids !== undefined) {
+          updates.push(`grids = $${paramIndex++}`)
+          values.push(patch.grids)
+        }
+        updates.push(`report = $${paramIndex++}`)
+        values.push(nextReport)
+
+        if (patch.name !== undefined) {
+          updates.push(`name = $${paramIndex++}`)
+          values.push(patch.name)
+        }
+        if (patch.generatedAt !== undefined) {
+          updates.push(`generated_at = $${paramIndex++}`)
+          values.push(patch.generatedAt)
+        }
+
+        updates.push(`updated_at = $${paramIndex++}`)
+        values.push(new Date().toISOString())
+        values.push(id, tenantId)
+
+        const result = await client.query(
+          `UPDATE tt2_timetables SET ${updates.join(', ')} WHERE id = $${paramIndex} AND tenant_id = $${paramIndex + 1}
+           RETURNING id, tenant_id, name, config, grids, report, generated_at, created_at, updated_at`,
+          values
+        )
+        await client.query('COMMIT')
+        if (result.rows.length === 0) return null
+        return extractRow(result.rows[0])
+      } catch (err) {
+        await client.query('ROLLBACK').catch(() => {})
+        throw err
+      } finally {
+        client.release()
       }
-
-      const nextGrids = patch.grids !== undefined ? patch.grids : current.grids
-      if (patch.snapshotLabel) {
-        nextMeta.versions.unshift({
-          id: newVerId(),
-          label: String(patch.snapshotLabel),
-          status: nextMeta.status || 'draft',
-          createdAt: new Date().toISOString(),
-          createdBy: patch.actor || 'admin',
-          grids: nextGrids,
-          report: patch.report !== undefined ? patch.report : current.report
-        })
-        if (nextMeta.versions.length > 25) nextMeta.versions.length = 25
-      }
-      nextReport._meta = nextMeta
-
-      const updates = []
-      const values = []
-      let paramIndex = 1
-
-      if (patch.config !== undefined) {
-        updates.push(`config = $${paramIndex++}`)
-        values.push(patch.config)
-      }
-      if (patch.grids !== undefined) {
-        updates.push(`grids = $${paramIndex++}`)
-        values.push(patch.grids)
-      }
-      updates.push(`report = $${paramIndex++}`)
-      values.push(nextReport)
-
-      if (patch.name !== undefined) {
-        updates.push(`name = $${paramIndex++}`)
-        values.push(patch.name)
-      }
-      if (patch.generatedAt !== undefined) {
-        updates.push(`generated_at = $${paramIndex++}`)
-        values.push(patch.generatedAt)
-      }
-
-      updates.push(`updated_at = $${paramIndex++}`)
-      values.push(new Date().toISOString())
-      values.push(id, tenantId)
-
-      const result = await pool.query(
-        `UPDATE tt2_timetables SET ${updates.join(', ')} WHERE id = $${paramIndex} AND tenant_id = $${paramIndex + 1}
-         RETURNING id, tenant_id, name, config, grids, report, generated_at, created_at, updated_at`,
-        values
-      )
-      if (result.rows.length === 0) return null
-      return extractRow(result.rows[0])
     },
 
     async remove(tenantId, id) {

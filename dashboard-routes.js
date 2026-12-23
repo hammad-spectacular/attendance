@@ -13,6 +13,16 @@ function createDashboardRouter({ pool, requireAuth }) {
   const router = express.Router()
   const auth = requireAuth(['admin', 'super_admin'])
 
+  // "Today" must be the school day (Asia/Karachi), not the database's UTC
+  // CURRENT_DATE — otherwise the home counters drift a day ahead of the
+  // attendance records the admin sees on the Records tab.
+  function schoolToday() {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: process.env.APP_TIMEZONE || 'Asia/Karachi',
+      year: 'numeric', month: '2-digit', day: '2-digit',
+    }).format(new Date())
+  }
+
   function resolveBranchId(req) {
     const forced = branchFilter(req.user)
     if (forced != null) return forced
@@ -113,7 +123,8 @@ function createDashboardRouter({ pool, requireAuth }) {
       )
 
       // 4. Student attendance today + last 5 school days
-      const attParams = [tenantId]
+      const todayStr = schoolToday()
+      const attParams = [tenantId, todayStr]
       const attBranch = branchId ? (attParams.push(branchId), ` AND s.branch_id = $${attParams.length}`) : ''
       const attTodayPromise = pool.query(
         `SELECT
@@ -123,11 +134,11 @@ function createDashboardRouter({ pool, requireAuth }) {
            COUNT(DISTINCT s.class_id)::int AS marked_classes
          FROM attendance a
          JOIN students s ON s.id = a.student_id AND s.tenant_id = $1
-         WHERE a.tenant_id = $1 AND a.date = CURRENT_DATE${attBranch}`,
+         WHERE a.tenant_id = $1 AND a.date = $2::date${attBranch}`,
         attParams
       )
 
-      const attTrendParams = [tenantId]
+      const attTrendParams = [tenantId, todayStr]
       const attTrendBranch = branchId ? (attTrendParams.push(branchId), ` AND s.branch_id = $${attTrendParams.length}`) : ''
       let attTrendYear = ''
       if (yearBounds) {
@@ -144,7 +155,7 @@ function createDashboardRouter({ pool, requireAuth }) {
          FROM attendance a
          JOIN students s ON s.id = a.student_id AND s.tenant_id = $1
          WHERE a.tenant_id = $1
-           AND a.date <= CURRENT_DATE${attTrendBranch}${attTrendYear}
+           AND a.date <= $2::date${attTrendBranch}${attTrendYear}
          GROUP BY a.date
          ORDER BY a.date DESC
          LIMIT 5`,
@@ -167,7 +178,7 @@ function createDashboardRouter({ pool, requireAuth }) {
       ).catch(() => ({ rows: [] }))
 
       // Classes with active students that have not had attendance marked today
-      const unmarkedParams = [tenantId]
+      const unmarkedParams = [tenantId, todayStr]
       const unmarkedBranch = branchId ? (unmarkedParams.push(branchId), ` AND c.branch_id = $${unmarkedParams.length}`) : ''
       const unmarkedClassesPromise = pool.query(
         `SELECT c.id, c.name, c.section, COUNT(s.id)::int AS student_count
@@ -176,7 +187,7 @@ function createDashboardRouter({ pool, requireAuth }) {
          WHERE c.tenant_id = $1${unmarkedBranch}
            AND NOT EXISTS (
              SELECT 1 FROM attendance a
-             WHERE a.student_id = s.id AND a.tenant_id = $1 AND a.date = CURRENT_DATE
+             WHERE a.student_id = s.id AND a.tenant_id = $1 AND a.date = $2::date
            )
          GROUP BY c.id, c.name, c.section
          ORDER BY c.name, c.section`,
@@ -186,13 +197,13 @@ function createDashboardRouter({ pool, requireAuth }) {
       // 5. Staff / Teacher QR attendance today (only when qr_attendance is enabled)
       let teacherAttPromise = Promise.resolve(null)
       if (features.qr_attendance) {
-        const taParams = [tenantId]
+        const taParams = [tenantId, todayStr]
         const taBranch = branchId ? (taParams.push(branchId), ` AND ta.branch_id = $${taParams.length}`) : ''
         teacherAttPromise = pool.query(
           `SELECT COUNT(DISTINCT ta.teacher_id)::int AS present_teachers
            FROM teacher_attendance ta
            JOIN teachers t ON t.id = ta.teacher_id AND t.tenant_id = $1
-           WHERE ta.tenant_id = $1 AND ta.date = CURRENT_DATE${taBranch}`,
+           WHERE ta.tenant_id = $1 AND ta.date = $2::date${taBranch}`,
           taParams
         ).catch(() => null)
       }
@@ -481,7 +492,7 @@ function createDashboardRouter({ pool, requireAuth }) {
           meta: 'Daily attendance · Today',
           severity: 'medium',
           actionLabel: 'View absentees →',
-          targetTab: 'tab-stats',
+          targetTab: 'tab-attendance',
         })
       }
       const pendingComplaints = compRes.rows[0]?.pending_count || 0

@@ -211,6 +211,7 @@
         lateFine: lateFineOf(v, settings.lateFine, now),
         balanceDue: tuitionOwed(v, settings.lateFine, now) + previousArrears + remainingAnnualCharges,
         ...(student?.parentPhone && { parentPhone: student.parentPhone }),
+        ...(student?.emergencyPhone && { emergencyPhone: student.emergencyPhone }),
       };
     });
   }

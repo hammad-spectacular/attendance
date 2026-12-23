@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -207,7 +207,6 @@ body { font-family:'Inter',sans-serif; background:var(--bg); color:var(--text); 
     <div class="header-right">
       <button class="header-btn" onclick="openChangePasswordModal()"><i class="fas fa-key"></i> Change Password</button>
       <button class="header-btn" onclick="handleLogout()"><i class="fas fa-sign-out-alt"></i> Logout</button>
-      <button class="theme-toggle" onclick="toggleTheme()"><i class="fas fa-moon" id="themeIcon"></i></button>
     </div>
   </div>
 </div>
@@ -459,15 +458,6 @@ let currentRole = 'super_admin';
 function authHeader() {
   const token = localStorage.getItem('auth_token');
   return token ? { 'Authorization': 'Bearer ' + token } : {};
-}
-
-function toggleTheme() {
-  const html = document.documentElement;
-  const icon = document.getElementById('themeIcon');
-  const isDark = html.getAttribute('data-theme') === 'dark';
-  html.setAttribute('data-theme', isDark ? 'light' : 'dark');
-  icon.className = isDark ? 'fas fa-sun' : 'fas fa-moon';
-  localStorage.setItem('attendance-theme', isDark ? 'light' : 'dark');
 }
 
 function switchTab(name) {
@@ -1261,9 +1251,7 @@ function explainRedirect() {
 }
 
 (function() {
-  const saved = localStorage.getItem('attendance-theme') || 'dark';
-  document.documentElement.setAttribute('data-theme', saved);
-  document.getElementById('themeIcon').className = saved === 'dark' ? 'fas fa-moon' : 'fas fa-sun';
+  document.documentElement.setAttribute('data-theme', 'light');
 })();
 
 document.addEventListener('DOMContentLoaded', checkSession);

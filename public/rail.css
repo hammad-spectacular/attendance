@@ -72,7 +72,7 @@
   .eye-sidebar:not(.rail-open) .nav-tab-item.open>.nav-dropdown{display:none}
 }
 /* mobile drawer */
-@media (max-width:1023px),(hover:none){
+@media (max-width:1023px){
   .eye-sidebar .eye-brand-text,.eye-sidebar .tab-btn span,.eye-sidebar .nav-arrow{opacity:1 !important}
   .eye-sidebar .eye-sidebar-brand{justify-content:flex-start;padding:0 6px}
   .eye-sidebar .tab-btn{width:100%;margin:0;padding:0 12px;justify-content:flex-start}

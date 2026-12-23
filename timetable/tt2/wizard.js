@@ -72,16 +72,16 @@ function defaultConfig() {
     classes: [],             // [{ id, name, studentCount }]
 
     // -- Step 4: subjects --------------------------------------------------
-    subjects: [],            // [{ id, name, difficult, roomId }]
+    subjects: [],            // [{ id, name, difficult, roomId, minPerWeek, maxPerWeek }]
 
     // -- Step 5: teachers and what they teach -----------------------------
     teachers: [],            // [{ id, name, subjectIds, maxPerDay, maxPerWeek, unavailableSlots }]
 
     // -- Step 6: rooms (optional) ------------------------------------------
-    rooms: [],               // [{ id, name }]
+    rooms: [],               // [{ id, name, kind, capacity, unavailableSlots }]
 
     // -- Step 7: curriculum ------------------------------------------------
-    // [{ classId, subjectId, periodsPerWeek, teacherIds }]
+    // [{ classId, subjectId, periodsPerWeek, teacherIds, roomId }]
     curriculum: [],
 
     // -- Step 8: preferences -----------------------------------------------
@@ -188,6 +188,14 @@ const STEPS = [
       { key: 'preferences.balanceClassDays', question: 'Spread each class evenly across the week', type: 'boolean', required: true },
       { key: 'preferences.balanceTeacherDays', question: 'Spread each teacher evenly across the week', type: 'boolean', required: true }
     ]
+  },
+  {
+    id: 'review',
+    title: 'Review & Generate',
+    blurb: 'Check the selected classes, subjects, teachers, missing assignments and conflicts before generating.',
+    fields: [
+      { key: 'review', question: 'Configuration review before generation', type: 'review', required: true }
+    ]
   }
 ]
 
@@ -221,6 +229,28 @@ function workloadCap(value) {
 
 function asTrimmedString(value) {
   return typeof value === 'string' ? value.trim() : ''
+}
+
+/** Blank and zero both mean "no capacity limit" for a room. */
+function roomCapacity(value) {
+  if (value === null || value === undefined || value === '') return null
+  const n = Math.round(asNumber(value, 0))
+  return n > 0 ? n : null
+}
+
+/**
+ * Room slots use the same shape as teacher unavailability: a day index (or day
+ * name) plus a 1-based teaching-period number. Slots outside the configured
+ * week are dropped before they can reach the solver.
+ */
+function normaliseRoomSlot(slot, days) {
+  if (!slot) return null
+  const rawDay = slot.day
+  let day = -1
+  if (Number.isInteger(rawDay) && rawDay >= 0 && rawDay < days.length) day = rawDay
+  else if (typeof rawDay === 'string') day = days.findIndex(d => d.toLowerCase() === rawDay.trim().toLowerCase())
+  const period = Math.round(asNumber(slot.period, -1))
+  return day >= 0 && period >= 1 ? { day, period } : null
 }
 
 /**
@@ -386,7 +416,13 @@ function normaliseConfig(raw) {
   const rooms = asArray(input.rooms)
     .map((r, i) => ({
       id: asTrimmedString(r && r.id) || `room_${i + 1}`,
-      name: asTrimmedString(r && r.name) || `Room ${i + 1}`
+      name: asTrimmedString(r && r.name) || `Room ${i + 1}`,
+      kind: ['classroom', 'science_lab', 'computer_lab', 'other'].includes(String(r && r.kind))
+        ? String(r.kind) : 'classroom',
+      capacity: roomCapacity(r && r.capacity),
+      unavailableSlots: asArray(r && r.unavailableSlots)
+        .map(slot => normaliseRoomSlot(slot, days))
+        .filter(Boolean)
     }))
     .filter(r => r.name)
 
@@ -397,9 +433,8 @@ function normaliseConfig(raw) {
       difficult: DIFFICULTIES.includes(String(s && s.difficult)) ? String(s.difficult) : 'medium',
       roomId: asTrimmedString(s && s.roomId) || null,
       minPerWeek: Math.max(0, Math.round(asNumber(s && s.minPerWeek, 0))),
-      maxPerWeek: Math.max(0, Math.round(asNumber(s && s.maxPerWeek, (input.days.length * input.periodCount)))),
-      locked: Boolean(s && s.locked),
-      maxPerWeek: Math.max(0, Math.round(asNumber(s && s.maxPerWeek, null))) || null
+      maxPerWeek: roomCapacity(s && s.maxPerWeek),
+      locked: Boolean(s && s.locked)
     }))
     .filter(s => s.name)
 
@@ -428,7 +463,8 @@ function normaliseConfig(raw) {
       classId: asTrimmedString(r && r.classId),
       subjectId: asTrimmedString(r && r.subjectId),
       periodsPerWeek: Math.max(0, Math.round(asNumber(r && r.periodsPerWeek, 0))),
-      teacherIds: Array.from(new Set(asArray(r && r.teacherIds).map(String)))
+      teacherIds: Array.from(new Set(asArray(r && r.teacherIds).map(String))),
+      roomId: asTrimmedString(r && r.roomId) || null
     }))
     .filter(r => r.classId && r.subjectId && validClassIds.has(r.classId) && validSubjectIds.has(r.subjectId))
 
@@ -630,15 +666,13 @@ function validateStep(raw, stepId) {
 
     case 'review-allocation': {
       const totalSlots = config.days.length * config.periodCount
-      const currentTotal = config.subjects.reduce((sum, s) => {
-        return sum + config.classes.reduce((clsSum, c) => {
-          const r = config.curriculum.find(row => row.classId === c.id && row.subjectId === s.id)
-          return clsSum + (r ? r.periodsPerWeek : 0)
-        }, 0)
-      }, 0)
-
-      if (currentTotal !== totalSlots) {
-        errors.push(makeError(`Total allocated periods (${currentTotal}) must match available slots (${totalSlots}). Adjust subject allocations or use auto-fill.`, 'review-allocation'))
+      for (const cls of config.classes) {
+        const classTotal = config.curriculum
+          .filter(r => r.classId === cls.id)
+          .reduce((sum, r) => sum + (Number(r.periodsPerWeek) || 0), 0)
+        if (classTotal > totalSlots) {
+          errors.push(makeError(`Class "${cls.name}" is allocated ${classTotal} periods but only ${totalSlots} teaching slots are available. Reduce allocations or use auto-fill.`, 'review-allocation'))
+        }
       }
       break
     }

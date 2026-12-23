@@ -144,8 +144,8 @@ function createFeeRouter({ pool, requireAuth }) {
       ? client.query('SELECT id, name, section FROM classes WHERE tenant_id = $1 AND branch_id = $2 ORDER BY id', [tenantId, branchId])
       : client.query('SELECT id, name, section FROM classes WHERE tenant_id = $1 ORDER BY id', [tenantId])
     const studentQuery = branchId
-      ? client.query('SELECT id, name, roll_no, phone, class_id, login_id FROM students WHERE tenant_id = $1 AND branch_id = $2 ORDER BY name, id', [tenantId, branchId])
-      : client.query('SELECT id, name, roll_no, phone, class_id, login_id FROM students WHERE tenant_id = $1 ORDER BY name, id', [tenantId])
+      ? client.query('SELECT id, name, roll_no, phone, class_id, login_id, father_name, emergency_phone FROM students WHERE tenant_id = $1 AND branch_id = $2 ORDER BY name, id', [tenantId, branchId])
+      : client.query('SELECT id, name, roll_no, phone, class_id, login_id, father_name, emergency_phone FROM students WHERE tenant_id = $1 ORDER BY name, id', [tenantId])
 
     const [classesRes, studentsRes, feesRes, settingsRes, voucherRes, receiptRes] = await Promise.all([
       classQuery,
@@ -188,7 +188,7 @@ function createFeeRouter({ pool, requireAuth }) {
       return {
         id: s.id,
         name: s.name,
-        fatherName: '',
+        fatherName: s.father_name || '',
         admissionNumber: s.roll_no || s.login_id || `ST-${s.id}`,
         classId: s.class_id,
         monthlyFee: fee.monthlyFee,
@@ -197,6 +197,7 @@ function createFeeRouter({ pool, requireAuth }) {
         paidAnnualCharges: num(paidAnnual.get(s.id)),
         monthlyCharges: fee.transportFee > 0 ? [{ label: 'Transport Fee', amount: fee.transportFee }] : [],
         parentPhone: s.phone || '',
+        emergencyPhone: s.emergency_phone || '',
         status: 'Active',
       }
     })

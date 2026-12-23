@@ -8,6 +8,8 @@
     "dev:ui": "browser-sync start --proxy 'http://localhost:3000' --files 'public/**,timetable/tt2/public/**,admin.html,coordinator.html,student.html,super-admin.html,teacher.html' --port 3001 --no-notify",
     "test:unit": "node --test \"unit-tests/*.test.js\"",
     "dev:timetable": "node timetable/dev-server.js",
+    "dev:timetable:tt2": "node timetable/tt2/dev-server.js",
+    "dev:timetable:tt2:auth": "node timetable/tt2/dev-wrapper.js",
     "bench:timetable": "node unit-tests/benchmark.js",
     "build": "echo built"
   },

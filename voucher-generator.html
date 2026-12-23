@@ -1,10 +1,9 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
 <head>
   <script>
     (function () {
-      const savedTheme = localStorage.getItem('attendance-theme') || 'dark';
-      document.documentElement.setAttribute('data-theme', savedTheme);
+      document.documentElement.setAttribute('data-theme', 'light');
     })();
   </script>
   <meta charset="UTF-8">
@@ -520,7 +519,7 @@
 
     .receipt-container { max-width: 800px; margin: 0 auto; }
   </style>
-  <link rel="stylesheet" href="/sidebar.css?v=sidebar-shared-2">
+  <link rel="stylesheet" href="/sidebar.css?v=sidebar-light-1">
 </head>
 <body>
 
@@ -1008,14 +1007,7 @@
   };
 
   // --- Theme ---------------------------------------------------------------
-
-  function applyTheme(theme) {
-    document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem('attendance-theme', theme);
-  }
-  $('btnTheme').addEventListener('click', () => {
-    applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
-  });
+  // Light theme only — the dark/light switcher was removed.
 
   // --- Print page setup ----------------------------------------------------
 
@@ -1275,6 +1267,8 @@
                   <div class="info-item"><strong>Date</strong> <span>${new Date().toLocaleDateString('en-GB')}</span></div>
                   <div class="info-item"><strong>Student Name</strong> <span>${escapeHtml(f.studentName ?? '')}</span></div>
                   <div class="info-item"><strong>Father Name</strong> <span>${escapeHtml(f.fatherName ?? '')}</span></div>
+                  <div class="info-item"><strong>Phone</strong> <span>${escapeHtml(f.parentPhone ?? '')}</span></div>
+                  <div class="info-item"><strong>Emergency Phone</strong> <span>${escapeHtml(f.emergencyPhone ?? '')}</span></div>
                   <div class="info-item"><strong>Student ID</strong> <span>${escapeHtml(f.admissionNumber ?? 'N/A')}</span></div>
                   <div class="info-item"><strong>Session</strong> <span>${escapeHtml(f.month)} ${escapeHtml(f.year)}</span></div>
                   <div class="info-item"><strong>Program</strong> <span>${escapeHtml(f.className ?? '')}</span></div>
@@ -1463,6 +1457,10 @@
           <div style="display: flex; gap: 20px;">
             <div class="info-row" style="flex: 2;"><span class="info-label">S/O</span><span class="info-value">${escapeHtml(f.fatherName ?? '')}</span></div>
             <div class="info-row" style="flex: 1;"><span class="info-label">Class</span><span class="info-value">${escapeHtml(f.className ?? '')}</span></div>
+          </div>
+          <div style="display: flex; gap: 20px;">
+            <div class="info-row" style="flex: 1;"><span class="info-label">Phone</span><span class="info-value">${escapeHtml(f.parentPhone ?? '')}</span></div>
+            <div class="info-row" style="flex: 1;"><span class="info-label">Emergency</span><span class="info-value">${escapeHtml(f.emergencyPhone ?? '')}</span></div>
           </div>
 
           <table class="particulars-table">

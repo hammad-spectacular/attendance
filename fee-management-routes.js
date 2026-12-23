@@ -66,6 +66,7 @@ function createFeeManagementRouter({ pool, requireAuth }) {
     const params = branchId != null ? [tenantId, branchId] : [tenantId]
     const res = await client.query(
       `SELECT s.id, s.name, s.roll_no, s.phone, s.class_id, s.login_id, s.branch_id, s.is_frozen,
+              s.father_name, s.emergency_phone, s.blood_group, s.age,
               s.created_at::date AS admission_date,
               c.name AS class_name, c.section AS class_section,
               b.name AS branch_name
@@ -777,6 +778,7 @@ function createFeeManagementRouter({ pool, requireAuth }) {
       try {
         const sRes = await client.query(
           `SELECT s.id, s.name, s.roll_no, s.login_id, s.class_id, s.branch_id, s.is_frozen,
+                  s.phone, s.father_name, s.emergency_phone, s.blood_group, s.age,
                   s.created_at::date AS admission_date,
                   c.name AS class_name, c.section AS class_section, b.name AS branch_name
              FROM students s
@@ -807,6 +809,9 @@ function createFeeManagementRouter({ pool, requireAuth }) {
             classId: student.class_id,
             className: [student.class_name, student.class_section].filter(Boolean).join(' ') || null,
             branchName: student.branch_name, admissionDate: student.admission_date,
+            fatherName: student.father_name || null, phone: student.phone || null,
+            emergencyPhone: student.emergency_phone || null,
+            bloodGroup: student.blood_group || null, age: student.age ?? null,
             frozen: !!student.is_frozen,
           },
           obligations: obs,

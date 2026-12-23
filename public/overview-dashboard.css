@@ -1536,6 +1536,9 @@ body {
 
 .stu-row-menu.open {
   display: block;
+  /* Above the sticky header (z-index 1000) and header menu (10000) so the
+     fixed-position menu is never hidden behind them for top-row students. */
+  z-index: 10050;
 }
 
 .stu-row-menu-item {
@@ -1752,7 +1755,7 @@ body {
 }
 
 /* ================= Mobile / touch: slide-in drawer ================= */
-@media (max-width:1023px),(hover:none){
+@media (max-width:1023px){
   .eye-hamburger-btn{display:inline-flex !important}
   .eye-sidebar{width:min(300px,86vw) !important}
   .eye-sidebar .eye-brand-text,
@@ -1885,13 +1888,11 @@ body {
   .eye-shell>.eye-main-shell{margin-left:0 !important;transition:none}
 }
 
-/* Shared black hover for dashboard controls, menus, rows, and cards. */
+/* Shared subtle hover for dashboard controls, menus, rows, and cards. */
 #eyeShell :is(button,a,select,[role="menuitem"],[role="option"]):is(:hover,:focus-visible){
-  background-color:var(--hover-bg);
-  color:var(--hover-text);
-  border-color:var(--hover-bg);
+  filter:brightness(0.96);
 }
-#eyeShell :is(button,a,select,[role="menuitem"],[role="option"]){transition:background-color var(--hover-transition),color var(--hover-transition),border-color var(--hover-transition),transform var(--hover-transition)}
+#eyeShell :is(button,a,select,[role="menuitem"],[role="option"]){transition:background-color var(--hover-transition),color var(--hover-transition),border-color var(--hover-transition),filter var(--hover-transition)}
 #eyeShell :is(button,a,select,[role="menuitem"],[role="option"]):focus-visible{
   outline:2px solid var(--hover-accent);
   outline-offset:2px;
@@ -1919,14 +1920,8 @@ body {
   transition:background-color var(--hover-transition),border-color var(--hover-transition),color var(--hover-transition);
 }
 #eyeShell .ov-kpi-card.is-black:hover{
-  background-color:var(--hover-bg);
-  border-color:var(--hover-bg);
-  color:var(--hover-text);
+  border-color:var(--accent);
 }
-#eyeShell .ov-kpi-card.is-black:hover :is(.ov-kpi-title,.ov-kpi-value,.ov-kpi-sub,.ov-kpi-denom){color:var(--hover-text)}
-#eyeShell .ov-kpi-card.is-black:hover .ov-kpi-icon{background-color:var(--ink);color:var(--accent)}
-#eyeShell .ov-kpi-card.is-black:hover .ov-gauge-pill.filled{background-color:var(--ink)}
-#eyeShell .ov-kpi-card.is-black:hover .ov-gauge-pill.empty{border-color:rgba(17,17,17,.28)}
 #eyeShell :is(.ov-black-pill-btn,.ov-inbox-btn,.btn-primary,.ov-retry-btn):is(:hover,:focus-visible){
   background-color:var(--accent);
   border-color:var(--accent);
@@ -1938,51 +1933,24 @@ body {
   color:var(--ink);
 }
 #eyeShell .eye-year-pill:is(:hover,:focus-within){
-  background-color:var(--hover-bg);
-  border-color:var(--hover-bg);
-  color:var(--hover-text);
+  background-color:var(--bg-card-hover,#F1F2EE);
+  border-color:var(--line,#DADDD5);
 }
 #eyeShell .eye-year-pill:is(:hover,:focus-within) .eye-year-select{
   background-color:transparent;
-  color:var(--hover-text);
 }
 #eyeShell .ov-inbox-item:is(:hover,:focus-within){
-  background-color:var(--hover-bg);
-  border-color:var(--hover-bg);
+  background-color:var(--bg-card-hover,#F1F2EE);
+  border-color:var(--line,#DADDD5);
   transition:background-color var(--hover-transition),color var(--hover-transition),border-color var(--hover-transition);
 }
 #eyeShell .ov-inbox-item{transition:background-color var(--hover-transition),color var(--hover-transition),border-color var(--hover-transition)}
-#eyeShell .ov-inbox-item:is(:hover,:focus-within) .ov-inbox-title{color:var(--hover-text)}
-#eyeShell .ov-inbox-item:is(:hover,:focus-within) .ov-inbox-meta{color:var(--hover-muted)}
 #eyeShell .ov-action-btn:is(:hover,:focus-visible) .ov-action-arrow{color:var(--hover-accent)}
 #eyeShell .ov-action-btn:is(:hover,:focus-visible) .ov-action-circle{background-color:var(--hover-accent);color:var(--accent-ink)}
 #eyeShell table tbody tr:is(:hover,:focus-within){
-  background-color:var(--hover-bg) !important;
-  color:var(--hover-text);
+  background-color:var(--table-row-hover,#F7F8F5) !important;
 }
 #eyeShell table tbody tr{transition:background-color var(--hover-transition),color var(--hover-transition)}
-#eyeShell table tbody tr:is(:hover,:focus-within)>td{
-  background-color:transparent;
-  border-color:#2A2A28;
-  color:var(--hover-text) !important;
-}
-#eyeShell table tbody tr:is(:hover,:focus-within)>td *:not(.badge):not(.status-badge):not(.att-chip):not(.att-class-chip):not(.att-avatar):not(.stu-btn-view):not(.stu-kebab-btn):not(input):not(select){
-  color:var(--hover-text) !important;
-}
-#eyeShell table tbody tr:is(:hover,:focus-within) input[type="checkbox"]{accent-color:var(--hover-accent)}
-#eyeShell table tbody tr:is(:hover,:focus-within) :is(.badge,.status-badge,.att-chip,.att-class-chip){
-  color:var(--accent-ink) !important;
-}
-#eyeShell table tbody tr:is(:hover,:focus-within) :is(.stu-btn-view,.stu-kebab-btn){
-  background-color:var(--hover-accent);
-  border-color:var(--hover-accent);
-  color:var(--accent-ink);
-}
-#eyeShell table tbody tr:is(:hover,:focus-within) :is(.stu-btn-view,.stu-kebab-btn):is(:hover,:focus-visible){
-  background-color:var(--hover-text);
-  border-color:var(--hover-text);
-  color:var(--hover-bg);
-}
 
 @media (prefers-reduced-motion:reduce){
   .eye-sidebar,
